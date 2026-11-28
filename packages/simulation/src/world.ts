@@ -1,6 +1,6 @@
 import {
   CALENDAR, CAREER, CUSTOM_ITEMS, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  WORKSHOP, designParts, designPower, isLineType, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  WORKSHOP, designParts, designPower, isConveyor, isLineType, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ResearchId,
@@ -10,7 +10,7 @@ import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './in
 import type { Inventory } from './inventory';
 import { chipsOf, createCareerProgress, createProgress, eraOf, milestoneAvailable, modelUnlocked, orderableItems, unlockedMachines } from './progress';
 import type { Progress } from './progress';
-import { NO_RESEARCH, capacityOf, researchAvailable, researchMachines, upgradeUnlocked } from './research';
+import { NO_RESEARCH, capacityOf, holdCapacity, researchAvailable, researchMachines, upgradeUnlocked } from './research';
 import type { ResearchState } from './research';
 import type { Sales } from './sales';
 import { assignBaseOperators, createStaff, postAccepts, severance, staffRequired } from './staff';
@@ -373,7 +373,24 @@ export function contentsOf(world: World, id: number): Inventory {
   return contents;
 }
 
-/** Checks a conveyor line: contiguous tiles on the map, all free, affordable as a whole. */
+/**
+ * Conveyor already standing where a conveyor line passes. The line takes it over: a conveyor of the same
+ * tier turns to follow the line for free; another tier is replaced in place. Either keeps its units.
+ */
+export function conveyorUnder(world: Pick<World, 'machines'>, tile: Tile, type: LineType): Machine | undefined {
+  if (!isConveyor(type)) return undefined;
+  const machine = machineAt(world, tile);
+  return machine && isConveyor(machine.type) ? machine : undefined;
+}
+
+/** Price of one tile of a line: a new conveyor, nothing to turn one, or the new tier minus the old one's refund. */
+export function lineTileCost(world: Pick<World, 'machines'>, tile: Tile, type: LineType): number {
+  const under = conveyorUnder(world, tile, type);
+  if (!under) return MACHINES[type].costCents;
+  return under.type === type ? 0 : Math.max(0, MACHINES[type].costCents - demolitionRefund(under));
+}
+
+/** Checks a line: contiguous tiles on the map, free or holding a conveyor it takes over, affordable as a whole. */
 export function checkLine(world: World, tiles: readonly LineTile[], type: LineType = 'conveyor'): BuildError | null {
   if (!machineUnlocked(world, type)) return 'locked';
   if (tiles.length === 0 || tiles.length > MAX_LINE_LENGTH) return 'invalid-line';
@@ -384,16 +401,16 @@ export function checkLine(world: World, tiles: readonly LineTile[], type: LineTy
     const key = `${tile.x},${tile.y}`;
     if (seen.has(key)) return 'invalid-line';
     seen.add(key);
-    const error = checkFootprint(world, { ...tile, type });
+    const error = checkFootprint(world, { ...tile, type }, conveyorUnder(world, tile, type)?.id);
     if (error) return error;
   }
-  if (world.capitalCents < lineCost(tiles.length, type)) return 'insufficient-funds';
+  if (world.capitalCents < lineCost(world, tiles, type)) return 'insufficient-funds';
   if (world.nextMachineId + tiles.length >= Number.MAX_SAFE_INTEGER) return 'id-limit';
   return null;
 }
 
-export function lineCost(length: number, type: LineType = 'conveyor'): number {
-  return MACHINES[type].costCents * length;
+export function lineCost(world: Pick<World, 'machines'>, tiles: readonly Tile[], type: LineType = 'conveyor'): number {
+  return tiles.reduce((total, tile) => total + lineTileCost(world, tile, type), 0);
 }
 
 /** Tiles of a paint stroke whose floor changes, in stroke order, without repeats. */
@@ -494,7 +511,9 @@ export function orderCost(item: ItemType, supplier: SupplierId = 'express', regi
 /** Units a receiving dock can still accept: capacity minus its stock and the lots it awaits. */
 export function dockSpace(world: World, id: number): number {
   const reserved = world.deliveries.filter(delivery => delivery.dockId === id).length * PURCHASE.lotSize;
-  return capacityOf(world.progress, world.research, 'receiving') - inventoryTotal(world.stocks[id] ?? {}) - reserved;
+  const dock = world.machines.find(machine => machine.id === id);
+  const capacity = dock ? holdCapacity(world.progress, world.research, dock) : capacityOf(world.progress, world.research, 'receiving');
+  return capacity - inventoryTotal(world.stocks[id] ?? {}) - reserved;
 }
 
 /** Validates a whole shop order for one dock: every line or none is bought. */
@@ -960,19 +979,25 @@ export function applyCommand(world: World, command: Command): CommandResult {
     if (!isLineType(type)) return { ok: false, reason: 'invalid-line' };
     const reason = checkLine(world, command.tiles, type);
     if (reason) return { ok: false, reason };
-    const built: Machine[] = command.tiles.map((tile, index) => ({
-      type, x: tile.x, y: tile.y, rotation: tile.rotation,
-      id: world.nextMachineId + index, paidCents: MACHINES[type].costCents,
-    }));
-    const last = built[built.length - 1];
+    const replaced = new Map<number, Machine>();
+    const built: Machine[] = [];
+    let last: Machine | undefined;
+    for (const tile of command.tiles) {
+      const under = conveyorUnder(world, tile, type);
+      last = under
+        ? { ...under, type, rotation: tile.rotation, paidCents: under.type === type ? under.paidCents : MACHINES[type].costCents }
+        : { type, x: tile.x, y: tile.y, rotation: tile.rotation, id: world.nextMachineId + built.length, paidCents: MACHINES[type].costCents };
+      if (under) replaced.set(under.id, last);
+      else built.push(last);
+    }
     if (!last) return { ok: false, reason: 'invalid-line' };
     return {
       ok: true,
       world: {
         ...world,
-        capitalCents: world.capitalCents - lineCost(built.length, type),
+        capitalCents: world.capitalCents - lineCost(world, command.tiles, type),
         nextMachineId: world.nextMachineId + built.length,
-        machines: [...world.machines, ...built],
+        machines: [...world.machines.map(machine => replaced.get(machine.id) ?? machine), ...built],
       },
       machine: last,
     };

@@ -155,7 +155,7 @@ describe('pose d’une ligne de convoyeurs', () => {
       { x: 7, y: 5, rotation: 2, id: 3 },
       { x: 7, y: 6, rotation: 2, id: 4 },
     ]);
-    expect(world.capitalCents).toBe(createWorld().capitalCents - lineCost(4));
+    expect(world.capitalCents).toBe(createWorld().capitalCents - lineCost(createWorld(), line.tiles));
     expect(world.nextMachineId).toBe(5);
   });
 
@@ -172,9 +172,9 @@ describe('pose d’une ligne de convoyeurs', () => {
   it('refuse toute la ligne si une tuile est occupée ou si le capital manque', () => {
     const occupied = run(createWorld(), { kind: 'build', type: 'storage', x: 7, y: 6, rotation: 0 });
     expect(applyCommand(occupied, line)).toEqual({ ok: false, reason: 'occupied' });
-    const poor = { ...createWorld(), capitalCents: lineCost(4) - 1 };
+    const poor = { ...createWorld(), capitalCents: lineCost(createWorld(), line.tiles) - 1 };
     expect(applyCommand(poor, line)).toEqual({ ok: false, reason: 'insufficient-funds' });
-    expect(run({ ...createWorld(), capitalCents: lineCost(4) }, line).capitalCents).toBe(0);
+    expect(run({ ...createWorld(), capitalCents: lineCost(createWorld(), line.tiles) }, line).capitalCents).toBe(0);
     expect(MACHINES.conveyor.costCents).toBeGreaterThan(0);
   });
 });

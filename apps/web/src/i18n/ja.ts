@@ -37,6 +37,8 @@ export const ja: Messages = {
     'ram-fab': { name: 'メモリ工場', short: 'RAM工場' },
     'cpu-fab': { name: 'プロセッサ工場', short: 'CPU工場' },
     'gpu-fab': { name: 'グラフィックチップ工場', short: 'GPU工場' },
+    'tunnel-entrance': { name: 'トンネル入口', short: 'トンネル入口' },
+    'tunnel-exit': { name: 'トンネル出口', short: 'トンネル出口' },
   },
   items: {
     'cpu-8c': 'K8 8コアプロセッサー',
@@ -402,6 +404,9 @@ export const ja: Messages = {
     level: 'レベル',
     upgrade: (price: string) => `Mk2 にアップグレード · ${price}`,
     upgradeHint: '2倍の速さで生産します。',
+    dockUpgradeHint: (level: number) => level === 2
+      ? 'ポートが1つ増え、容量が2倍になります。'
+      : '3つ目のポートが付き、容量が元の4倍になります。',
     upgradeTo: (level: number, price: string) => `Mk${level}に改良 · ${price}`,
     upgradeHint3: 'Mk1の3倍の速さ、摩耗は半分。ただし消費電力は2倍。',
     operator: 'オペレーター',

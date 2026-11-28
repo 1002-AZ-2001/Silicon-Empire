@@ -41,7 +41,7 @@ export const LEVELS: Readonly<Record<MachineLevel, { readonly speed: number; rea
   3: { speed: 3, powerPercent: 200, wearPerBatch: 1 },
 };
 
-/** Upgrade price to Mk2 and to Mk3 for each production machine. */
+/** Upgrade price to Mk2 and to Mk3 for each production machine and for the docks. */
 export const UPGRADE_COSTS: Readonly<Partial<Record<MachineType, Readonly<Record<UpgradeLevel, number>>>>> = {
   assembler: { 2: 300_000, 3: 600_000 },
   tester: { 2: 350_000, 3: 700_000 },
@@ -53,7 +53,18 @@ export const UPGRADE_COSTS: Readonly<Partial<Record<MachineType, Readonly<Record
   'ram-fab': { 2: 800_000, 3: 1_600_000 },
   'cpu-fab': { 2: 1_500_000, 3: 3_000_000 },
   'gpu-fab': { 2: 1_800_000, 3: 3_600_000 },
+  // Docks: half their price for Mk2, their price for Mk3.
+  receiving: { 2: 210_000, 3: 420_000 },
+  shipping: { 2: 80_000, 3: 160_000 },
 };
+
+/** Receiving and shipping docks: an upgrade adds a port (see MACHINES) and multiplies what they hold. */
+export const DOCK_TYPES = ['receiving', 'shipping'] as const;
+export const DOCK_CAPACITY_FACTOR: Readonly<Record<MachineLevel, number>> = { 1: 1, 2: 2, 3: 4 };
+
+export function isDock(type: MachineType): type is (typeof DOCK_TYPES)[number] {
+  return (DOCK_TYPES as readonly MachineType[]).includes(type);
+}
 
 export const WEAR = {
   /** A machine stops at this wear until it is repaired. */

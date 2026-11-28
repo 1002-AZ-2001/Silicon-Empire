@@ -42,6 +42,8 @@ export const fr = {
     'ram-fab': { name: 'Fonderie de mémoire', short: 'Fonderie RAM' },
     'cpu-fab': { name: 'Fonderie de processeurs', short: 'Fonderie CPU' },
     'gpu-fab': { name: 'Fonderie de puces graphiques', short: 'Fonderie GPU' },
+    'tunnel-entrance': { name: 'Entrée de tunnel', short: 'Entrée tunnel' },
+    'tunnel-exit': { name: 'Sortie de tunnel', short: 'Sortie tunnel' },
   } satisfies Record<MachineType, { name: string; short: string }> as Record<MachineType, { name: string; short: string }>,
   items: {
     'cpu-8c': 'Processeur 8 cœurs K8',
@@ -410,6 +412,9 @@ export const fr = {
     level: 'Niveau',
     upgrade: (price: string) => `Améliorer en Mk2 · ${price}`,
     upgradeHint: 'Fabrique deux fois plus vite.',
+    dockUpgradeHint: (level: number): string => level === 2
+      ? 'Ajoute un port et double la place du quai.'
+      : 'Ajoute un troisième port et quadruple la place du quai d’origine.',
     upgradeTo: (level: number, price: string) => `Améliorer en Mk${level} · ${price}`,
     upgradeHint3: 'Trois fois plus rapide que Mk1, s’use deux fois moins vite, mais consomme le double.',
     operator: 'Opérateur',

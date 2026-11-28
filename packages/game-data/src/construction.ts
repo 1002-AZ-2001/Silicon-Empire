@@ -44,6 +44,7 @@ export const MACHINE_TYPES = [
   'capacitor-press', 'pcb-etcher', 'coil-winder', 'smt-line',
   'grid-connection', 'generator', 'workstation', 'plant',
   'ram-fab', 'cpu-fab', 'gpu-fab',
+  'tunnel-entrance', 'tunnel-exit',
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
@@ -53,6 +54,23 @@ export type ConveyorType = keyof typeof CONVEYOR_SPEEDS;
 
 export function isConveyor(type: MachineType): type is ConveyorType {
   return type in CONVEYOR_SPEEDS;
+}
+
+/**
+ * Tunnels carry units under anything: an entrance sends them to the first exit facing the same way
+ * within `maxGap` tiles beyond it, at express speed. Another entrance facing that way stops the search.
+ */
+export const TUNNEL = { maxGap: 4, speed: CONVEYOR_SPEEDS['conveyor-express'] } as const;
+export const TUNNEL_TYPES = ['tunnel-entrance', 'tunnel-exit'] as const;
+export type TunnelType = (typeof TUNNEL_TYPES)[number];
+
+export function isTunnel(type: MachineType): type is TunnelType {
+  return (TUNNEL_TYPES as readonly MachineType[]).includes(type);
+}
+
+/** Buildings that carry units on a belt: conveyors and tunnel ends. */
+export function isBelt(type: MachineType): type is ConveyorType | TunnelType {
+  return isConveyor(type) || isTunnel(type);
 }
 
 /** Buildings drawn as a line by dragging: conveyors and walls. */
@@ -85,6 +103,8 @@ const port = z.strictObject({
   side: z.union(DIRECTIONS.map(direction => z.literal(direction))),
   /** Tile along that side, counted from the west for north and south, from the north for east and west. */
   offset: z.int().nonnegative(),
+  /** Port added by an upgrade: present from this level on. */
+  level: z.union([z.literal(2), z.literal(3)]).optional(),
 });
 
 /** Display names are translated in the game interface (apps/web/src/i18n). */
@@ -139,7 +159,11 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
     height: 2,
     costCents: 420_000,
     capacity: 100,
-    ports: [{ kind: 'output', side: 0, offset: 1 }],
+    ports: [
+      { kind: 'output', side: 0, offset: 1 },
+      { kind: 'output', side: 0, offset: 0, level: 2 },
+      { kind: 'output', side: 0, offset: 2, level: 3 },
+    ],
   },
   conveyor: {
     width: 1,
@@ -206,7 +230,11 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
     height: 2,
     costCents: 160_000,
     capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }],
+    ports: [
+      { kind: 'input', side: 2, offset: 0 },
+      { kind: 'input', side: 2, offset: 1, level: 2 },
+      { kind: 'input', side: 3, offset: 0, level: 3 },
+    ],
   },
   /** Receives the parts of the active research project. */
   lab: {
@@ -227,6 +255,8 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
     ports: [],
   },
   wall: { width: 1, height: 1, costCents: 2_000, capacity: 0, ports: [] },
+  'tunnel-entrance': { width: 1, height: 1, costCents: 25_000, capacity: 0, ports: [] },
+  'tunnel-exit': { width: 1, height: 1, costCents: 25_000, capacity: 0, ports: [] },
   door: { width: 1, height: 1, costCents: 15_000, capacity: 0, ports: [] },
   sofa: { width: 2, height: 1, costCents: 40_000, capacity: 0, ports: [] },
   coffee: { width: 1, height: 1, costCents: 60_000, capacity: 0, ports: [] },

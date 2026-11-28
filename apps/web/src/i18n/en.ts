@@ -37,6 +37,8 @@ export const en: Messages = {
     'ram-fab': { name: 'Memory fab', short: 'RAM fab' },
     'cpu-fab': { name: 'Processor fab', short: 'CPU fab' },
     'gpu-fab': { name: 'Graphics chip fab', short: 'GPU fab' },
+    'tunnel-entrance': { name: 'Tunnel entrance', short: 'Tunnel in' },
+    'tunnel-exit': { name: 'Tunnel exit', short: 'Tunnel out' },
   },
   items: {
     'cpu-8c': 'K8 8-core processor',
@@ -402,6 +404,9 @@ export const en: Messages = {
     level: 'Level',
     upgrade: (price: string) => `Upgrade to Mk2 · ${price}`,
     upgradeHint: 'Produces twice as fast.',
+    dockUpgradeHint: (level: number) => level === 2
+      ? 'Adds a port and doubles the dock’s room.'
+      : 'Adds a third port and gives four times the original dock’s room.',
     upgradeTo: (level: number, price: string) => `Upgrade to Mk${level} · ${price}`,
     upgradeHint3: 'Three times as fast as Mk1, wears half as fast, but draws twice the power.',
     operator: 'Operator',

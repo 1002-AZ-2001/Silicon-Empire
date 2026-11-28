@@ -1,6 +1,6 @@
-import { PURCHASE } from '@silicon-empire/game-data';
+import { MACHINES, PURCHASE } from '@silicon-empire/game-data';
 import { describe, expect, it } from 'vitest';
-import { applyCommand, checkIntegrity, createWorld, demolitionRefund, step } from '../src';
+import { applyCommand, checkIntegrity, createWorld, demolitionRefund, lineCost, step } from '../src';
 import type { Command, World } from '../src';
 
 function run(world: World, command: Command): World {
@@ -61,5 +61,53 @@ describe('déplacement', () => {
     const busy = { ...world, production: { 1: { batch: { item: 'pc-office' as const, remaining: 10 }, output: {} } } };
     expect(applyCommand(busy, { kind: 'move', id: 1, x: 30, y: 30, rotation: 0 })).toEqual({ ok: false, reason: 'production-busy' });
     expect(checkIntegrity(step(world))).toBe(true);
+  });
+});
+
+describe('raccordement des convoyeurs', () => {
+  const east = (x: number, y: number) => ({ x, y, rotation: 1 as const });
+  const south = (x: number, y: number) => ({ x, y, rotation: 2 as const });
+
+  it('fait tourner un convoyeur du même niveau sans frais et ne paie que les nouvelles tuiles', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build-line', tiles: [east(10, 10), east(11, 10), east(12, 10)] });
+    const tiles = [south(12, 10), south(12, 11), south(12, 12)];
+    expect(lineCost(world, tiles)).toBe(2 * MACHINES.conveyor.costCents);
+    const before = world.capitalCents;
+    world = run(world, { kind: 'build-line', tiles });
+    expect(before - world.capitalCents).toBe(2 * MACHINES.conveyor.costCents);
+    expect(world.machines.map(({ id, x, y, rotation }) => ({ id, x, y, rotation }))).toEqual([
+      { id: 1, x: 10, y: 10, rotation: 1 }, { id: 2, x: 11, y: 10, rotation: 1 }, { id: 3, x: 12, y: 10, rotation: 2 },
+      { id: 4, x: 12, y: 11, rotation: 2 }, { id: 5, x: 12, y: 12, rotation: 2 },
+    ]);
+    expect(checkIntegrity(world)).toBe(true);
+  });
+
+  it('remplace un autre niveau sur place en gardant les unités transportées', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build', type: 'receiving', x: 30, y: 30, rotation: 0 });
+    world = run(world, { kind: 'build-line', tiles: [29, 28, 27, 26].map(y => ({ x: 31, y, rotation: 0 as const })) });
+    world = run(world, { kind: 'build', type: 'storage', x: 31, y: 25, rotation: 0 });
+    world = run(world, { kind: 'purchase', id: 1, lines: [{ item: 'copper-foil', supplier: 'express', lots: 1 }] });
+    for (let tick = 0; tick < 30; tick++) world = step(world);
+    const carried = world.belts[2];
+    expect(carried?.length ?? 0).toBeGreaterThan(0);
+    const tiles = [{ x: 31, y: 29, rotation: 0 as const }, { x: 31, y: 28, rotation: 0 as const }];
+    const price = 2 * (MACHINES['conveyor-fast'].costCents - demolitionRefund(world.machines[1]!));
+    expect(lineCost(world, tiles, 'conveyor-fast')).toBe(price);
+    const before = world.capitalCents;
+    world = run(world, { kind: 'build-line', tiles, type: 'conveyor-fast' });
+    expect(before - world.capitalCents).toBe(price);
+    expect(world.machines.filter(machine => machine.type === 'conveyor-fast').map(machine => machine.id)).toEqual([2, 3]);
+    expect(world.belts[2]).toBe(carried);
+    expect(checkIntegrity(world)).toBe(true);
+    for (let tick = 0; tick < 400; tick++) world = step(world);
+    expect(world.stocks[6]?.['copper-foil'] ?? 0).toBeGreaterThan(0);
+    expect(checkIntegrity(world)).toBe(true);
+  });
+
+  it('refuse toujours un mur ou une machine sur le tracé', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build-line', tiles: [east(10, 10), east(11, 10)] });
+    expect(applyCommand(world, { kind: 'build-line', tiles: [east(10, 10)], type: 'wall' })).toEqual({ ok: false, reason: 'occupied' });
+    world = run(world, { kind: 'build', type: 'storage', x: 12, y: 11, rotation: 0 });
+    expect(applyCommand(world, { kind: 'build-line', tiles: [south(12, 10), south(12, 11)] })).toEqual({ ok: false, reason: 'occupied' });
   });
 });

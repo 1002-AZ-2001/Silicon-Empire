@@ -219,12 +219,14 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
       return true;
     }
     const type: LineType = isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor';
+    // Priced before building: conveyors the line takes over cost less than new ones.
+    const price = lineCost(view(), line, type);
     const result = dispatch({ kind: 'build-line', tiles: line, type });
     store.setState({
       feedback: result.ok
         ? {
           kind: 'success',
-          message: ({ t, money }) => (type === 'wall' ? t.feedback.wallsBuilt : t.feedback.lineBuilt)(line.length, money(lineCost(line.length, type))),
+          message: ({ t, money }) => (type === 'wall' ? t.feedback.wallsBuilt : t.feedback.lineBuilt)(line.length, money(price)),
         }
         : { kind: 'error', message: errorMessage(result.reason) },
     });

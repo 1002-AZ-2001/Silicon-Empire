@@ -24,6 +24,7 @@ export type ToolCategory = (typeof TOOL_CATEGORIES)[number];
 const MACHINE_CATEGORIES: Record<ToolCategory, readonly MachineType[]> = {
   logistics: [
     'storage', 'receiving', 'conveyor', 'splitter', 'merger', 'shipping', 'warehouse', 'conveyor-fast', 'conveyor-express',
+    'tunnel-entrance', 'tunnel-exit',
   ],
   production: [
     'capacitor-press', 'pcb-etcher', 'coil-winder', 'smt-line', 'ram-fab', 'cpu-fab', 'gpu-fab', 'assembler', 'tester', 'packager', 'lab',
