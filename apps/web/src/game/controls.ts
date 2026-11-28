@@ -10,7 +10,7 @@ import { createStore } from 'zustand/vanilla';
 import type { Messages, Translator } from '../i18n';
 import type { ItemType, MachineType } from '@silicon-empire/game-data';
 import type {
-  Command, Company, LineTile, Machine, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
+  Command, Company, LineTile, Machine, MergerInput, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
 } from '@silicon-empire/simulation';
 
 /** Shop cart: lots per component, all from one supplier. Kept while the shop is closed. */
@@ -306,11 +306,20 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     if (!result.ok) store.setState({ feedback: { kind: 'error', message: errorMessage(result.reason) } });
   }
 
-  function configure(id: number, filter: RouterFilter | null) {
-    const result = dispatch({ kind: 'configure', id, filter });
+  function configure(id: number, filter: RouterFilter | null, slot = 0) {
+    const result = dispatch({ kind: 'configure', id, filter, slot });
     store.setState({
       feedback: result.ok
         ? { kind: 'success', message: ({ t }) => filter ? t.feedback.filterSet(t.items[filter.item]) : t.feedback.filterCleared }
+        : { kind: 'error', message: errorMessage(result.reason) },
+    });
+  }
+
+  function setPriority(id: number, input: MergerInput | null) {
+    const result = dispatch({ kind: 'set-priority', id, input });
+    store.setState({
+      feedback: result.ok
+        ? { kind: 'success', message: ({ t }) => input ? t.feedback.prioritySet(t.inspector.inputSide[input]) : t.feedback.priorityCleared }
         : { kind: 'error', message: errorMessage(result.reason) },
     });
   }
@@ -572,7 +581,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   }
 
   return {
-    store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, launchCampaign, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
+    store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, launchCampaign, setPriority, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,

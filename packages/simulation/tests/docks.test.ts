@@ -67,7 +67,10 @@ describe('quais améliorables', () => {
     const shipping = { type: 'shipping' as const, level: 2 as const, route: { to: 'china' as const, dockId: 4, mode: 'air' as const } };
     const world = createWorld('sandbox');
     expect(holdCapacity(world.progress, world.research, shipping)).toBe(TRANSFER.dockCapacity * DOCK_CAPACITY_FACTOR[2]);
-    expect(holdCapacity(world.progress, world.research, { type: 'storage', level: 2 })).toBe(MACHINES.storage.capacity);
+    // Storage and warehouses grow like the docks; production machines keep their capacity.
+    expect(holdCapacity(world.progress, world.research, { type: 'storage', level: 2 })).toBe(MACHINES.storage.capacity * DOCK_CAPACITY_FACTOR[2]);
+    expect(holdCapacity(world.progress, world.research, { type: 'warehouse', level: 3 })).toBe(MACHINES.warehouse.capacity * DOCK_CAPACITY_FACTOR[3]);
+    expect(holdCapacity(world.progress, world.research, { type: 'assembler', level: 2 })).toBe(MACHINES.assembler.capacity);
   });
 
   it('demande la recherche du grand quai en mode classique', () => {

@@ -261,6 +261,10 @@ export const en: Messages = {
     sides: { left: 'Left', front: 'Front', right: 'Right' },
     outputSide: { left: 'Left output', front: 'Front output', right: 'Right output' },
     inputSide: { left: 'Left input', back: 'Back input', right: 'Right input' },
+    filters: (count: number, slots: number) => `Filters (${count} / ${slots})`,
+    filterSlot: (slot: number) => `Filter ${slot}`,
+    priority: 'Priority input',
+    priorityNone: 'None (each in turn)',
     filter: 'Filter',
     filterItem: 'Filtered component',
     filterNone: 'None: alternate across all outputs',
@@ -334,6 +338,8 @@ export const en: Messages = {
     factoryBought: (region: string) => `Factory bought: ${region}.`,
     subsidiarySet: (region: string) => `Factory settings saved: ${region}.`,
     campaignLaunched: (price: string) => `Campaign launched for ${price}.`,
+    prioritySet: (side: string) => `Priority input: ${side}.`,
+    priorityCleared: 'Priority removed.',
     houseChipsSet: 'In-house chips saved for the next PCs.',
     routeSet: 'Route saved.',
     routeRemoved: 'Route removed: the dock sells to the wholesaler again.',
@@ -417,6 +423,15 @@ export const en: Messages = {
     dockUpgradeHint: (level: number) => level === 2
       ? 'Adds a port and doubles the dock’s room.'
       : 'Adds a third port and gives four times the original dock’s room.',
+    utilityUpgradeHint: (type: string, level: number): string => {
+      const big = level === 3;
+      if (type === 'splitter') return big ? 'A third filter: one per output.' : 'A second filter to sort two components.';
+      if (type === 'merger') return 'Choose an input served first.';
+      if (type === 'lab') return big ? 'Analysis twice as fast as Mk1.' : 'Analysis 1.5 times as fast.';
+      if (type === 'headquarters') return big ? 'Milestone rewards +20% (wholesale +4% in a career).' : 'Milestone rewards +10% (wholesale +2% in a career).';
+      if (type === 'receiving' || type === 'shipping') return big ? 'Adds a third port and gives four times the original dock’s room.' : 'Adds a port and doubles the dock’s room.';
+      return big ? 'Four times the original room.' : 'Twice the room.';
+    },
     upgradeTo: (level: number, price: string) => `Upgrade to Mk${level} · ${price}`,
     upgradeHint3: 'Three times as fast as Mk1, wears half as fast, but draws twice the power.',
     operator: 'Operator',
@@ -751,6 +766,18 @@ export const en: Messages = {
     shortage: (item: string) => `Shortage: ${item} costs 50% more at the shop.`,
     strike: 'Supplier strike: economy deliveries take twice as long.',
     boom: (market: string) => `Demand boom on the ${market} market (+30%).`,
+  },
+  stats: {
+    title: 'Statistics',
+    period: (days: number) => `Last ${days} days`,
+    periodHint: 'Income, spending and result since the game was opened, over one game month at most. Loans are not included.',
+    earned: 'Income',
+    spent: 'Spending',
+    profit: 'Result',
+    production: 'Production',
+    perMinute: (units: number) => `${units} units / min`,
+    power: 'Power',
+    share: 'Market share',
   },
   chips: {
     title: 'In-house chips in PCs',

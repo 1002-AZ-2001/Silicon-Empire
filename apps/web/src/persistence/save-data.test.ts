@@ -504,7 +504,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.transfers;
     delete plain.world.transfers;
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(23);
+    expect(SAVE_VERSION).toBe(24);
   });
 });
 
@@ -646,5 +646,24 @@ describe('marketing dans la sauvegarde', () => {
     const v22 = JSON.parse(JSON.stringify({ ...record, version: 22, world: funded }));
     for (const key of ['reputation', 'campaigns', 'events', 'marketingSpentCents', 'rejectsSeen']) delete v22.world.progress.career.competition[key];
     expect(decodeSave(v22)).toEqual({ ...record, world: funded });
+  });
+});
+
+describe('filtres multiples dans la sauvegarde', () => {
+  it('garde plusieurs filtres et la priorité, et convertit le filtre unique d’une sauvegarde v23', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build', type: 'splitter', x: 20, y: 20, rotation: 0 });
+    world = run(world, { kind: 'build', type: 'merger', x: 22, y: 20, rotation: 0 });
+    world = run(run(world, { kind: 'upgrade', id: 1 }), { kind: 'upgrade', id: 2 });
+    world = run(world, { kind: 'configure', id: 1, filter: { item: 'cpu-8c', output: 'left' } });
+    world = run(world, { kind: 'configure', id: 1, filter: { item: 'ram-16g', output: 'right' }, slot: 1 });
+    world = run(world, { kind: 'set-priority', id: 2, input: 'back' });
+    const saved: SaveRecord = { ...record, world };
+    expect(decodeSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    const single = run(run(createWorld('sandbox'), { kind: 'build', type: 'splitter', x: 20, y: 20, rotation: 0 }),
+      { kind: 'configure', id: 1, filter: { item: 'cpu-8c', output: 'left' } });
+    const v23 = JSON.parse(JSON.stringify({ ...record, version: 23, world: single }));
+    v23.world.machines[0].filter = v23.world.machines[0].filters[0];
+    delete v23.world.machines[0].filters;
+    expect(decodeSave(v23)).toEqual({ ...record, world: single });
   });
 });

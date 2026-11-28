@@ -262,6 +262,10 @@ export const zh: Messages = {
     sides: { left: '左', front: '前', right: '右' },
     outputSide: { left: '左出口', front: '前出口', right: '右出口' },
     inputSide: { left: '左入口', back: '后入口', right: '右入口' },
+    filters: (count: number, slots: number) => `过滤器（${count} / ${slots}）`,
+    filterSlot: (slot: number) => `过滤器 ${slot}`,
+    priority: '优先输入',
+    priorityNone: '无（轮流）',
     filter: '过滤器',
     filterItem: '过滤的零件',
     filterNone: '无：所有出口轮流分配',
@@ -335,6 +339,8 @@ export const zh: Messages = {
     factoryBought: (region: string) => `已购买工厂：${region}。`,
     subsidiarySet: (region: string) => `工厂设置已保存：${region}。`,
     campaignLaunched: (price: string) => `已花费 ${price} 发起推广活动。`,
+    prioritySet: (side: string) => `优先输入：${side}。`,
+    priorityCleared: '已取消优先。',
     houseChipsSet: '已为后续电脑保存自研芯片设置。',
     routeSet: '路线已保存。',
     routeRemoved: '路线已取消：码头重新卖给批发商。',
@@ -418,6 +424,15 @@ export const zh: Messages = {
     dockUpgradeHint: (level: number) => level === 2
       ? '增加一个端口，码头容量翻倍。'
       : '增加第三个端口，容量达到原来的四倍。',
+    utilityUpgradeHint: (type: string, level: number): string => {
+      const big = level === 3;
+      if (type === 'splitter') return big ? '第三个过滤器：每个输出一个。' : '第二个过滤器，可分拣两种部件。';
+      if (type === 'merger') return '选择一个优先处理的输入。';
+      if (type === 'lab') return big ? '分析速度为 Mk1 的两倍。' : '分析速度提高到 1.5 倍。';
+      if (type === 'headquarters') return big ? '里程碑奖励 +20%（职业模式批发价 +4%）。' : '里程碑奖励 +10%（职业模式批发价 +2%）。';
+      if (type === 'receiving' || type === 'shipping') return big ? '增加第三个端口，容量达到原来的四倍。' : '增加一个端口，码头容量翻倍。';
+      return big ? '容量为原来的四倍。' : '容量翻倍。';
+    },
     upgradeTo: (level: number, price: string) => `升级到 Mk${level} · ${price}`,
     upgradeHint3: '速度是 Mk1 的三倍，磨损减半，但耗电翻倍。',
     operator: '操作员',
@@ -752,6 +767,18 @@ export const zh: Messages = {
     shortage: (item: string) => `短缺：${item} 在商店涨价 50%。`,
     strike: '供应商罢工：经济配送时间翻倍。',
     boom: (market: string) => `${market} 市场需求激增（+30%）。`,
+  },
+  stats: {
+    title: '统计',
+    period: (days: number) => `最近 ${days} 天`,
+    periodHint: '自打开游戏以来的收入、支出和结果，最多统计一个游戏月。贷款不计入。',
+    earned: '收入',
+    spent: '支出',
+    profit: '结果',
+    production: '产量',
+    perMinute: (units: number) => `${units} 件 / 分钟`,
+    power: '电力',
+    share: '市场份额',
   },
   chips: {
     title: '电脑中的自研芯片',

@@ -261,6 +261,10 @@ export const ja: Messages = {
     sides: { left: '左', front: '前', right: '右' },
     outputSide: { left: '左出口', front: '前出口', right: '右出口' },
     inputSide: { left: '左入口', back: '後入口', right: '右入口' },
+    filters: (count: number, slots: number) => `フィルター（${count} / ${slots}）`,
+    filterSlot: (slot: number) => `フィルター ${slot}`,
+    priority: '優先入力',
+    priorityNone: 'なし（順番）',
     filter: 'フィルター',
     filterItem: '仕分ける部品',
     filterNone: 'なし：すべての出口に交互に送る',
@@ -334,6 +338,8 @@ export const ja: Messages = {
     factoryBought: (region: string) => `工場を購入しました：${region}。`,
     subsidiarySet: (region: string) => `工場の設定を保存しました：${region}。`,
     campaignLaunched: (price: string) => `${price}でキャンペーンを開始しました。`,
+    prioritySet: (side: string) => `優先入力：${side}`,
+    priorityCleared: '優先を解除しました。',
     houseChipsSet: '自社製チップを次のPCに設定しました。',
     routeSet: 'ルートを保存しました。',
     routeRemoved: 'ルートを解除しました：ドックは再び卸売業者に販売します。',
@@ -417,6 +423,15 @@ export const ja: Messages = {
     dockUpgradeHint: (level: number) => level === 2
       ? 'ポートが1つ増え、容量が2倍になります。'
       : '3つ目のポートが付き、容量が元の4倍になります。',
+    utilityUpgradeHint: (type: string, level: number): string => {
+      const big = level === 3;
+      if (type === 'splitter') return big ? '3つ目のフィルター：出力ごとに1つ。' : '2つ目のフィルターで2種類の部品を仕分けます。';
+      if (type === 'merger') return '優先して処理する入力を選べます。';
+      if (type === 'lab') return big ? '分析がMk1の2倍速。' : '分析が1.5倍速。';
+      if (type === 'headquarters') return big ? 'マイルストーン報酬+20%（キャリアでは卸売+4%）。' : 'マイルストーン報酬+10%（キャリアでは卸売+2%）。';
+      if (type === 'receiving' || type === 'shipping') return big ? '3つ目のポートが付き、容量が元の4倍になります。' : 'ポートが1つ増え、容量が2倍になります。';
+      return big ? '容量が元の4倍。' : '容量が2倍。';
+    },
     upgradeTo: (level: number, price: string) => `Mk${level}に改良 · ${price}`,
     upgradeHint3: 'Mk1の3倍の速さ、摩耗は半分。ただし消費電力は2倍。',
     operator: 'オペレーター',
@@ -751,6 +766,18 @@ export const ja: Messages = {
     shortage: (item: string) => `品不足：${item}がショップで50%値上がりしています。`,
     strike: '仕入先のストライキ：エコノミー配送に2倍の時間がかかります。',
     boom: (market: string) => `${market}市場で需要が急増（+30%）。`,
+  },
+  stats: {
+    title: '統計',
+    period: (days: number) => `直近${days}日`,
+    periodHint: 'ゲームを開いてからの収入・支出・収支（最大でゲーム内1か月）。借入は含みません。',
+    earned: '収入',
+    spent: '支出',
+    profit: '収支',
+    production: '生産',
+    perMinute: (units: number) => `${units} 個 / 分`,
+    power: '電力',
+    share: '市場シェア',
   },
   chips: {
     title: 'PCに自社製チップ',

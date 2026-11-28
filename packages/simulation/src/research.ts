@@ -1,4 +1,4 @@
-import { DOCK_CAPACITY_FACTOR, MACHINES, RESEARCH, RESEARCH_IDS, TRANSFER, UPGRADE_COSTS, isDock } from '@silicon-empire/game-data';
+import { CAPACITY_UPGRADES, DOCK_CAPACITY_FACTOR, MACHINES, RESEARCH, RESEARCH_IDS, TRANSFER, UPGRADE_COSTS, UTILITY_UPGRADES } from '@silicon-empire/game-data';
 import type { ItemType, MachineLevel, MachineType, Recipe, ResearchId, UpgradeLevel } from '@silicon-empire/game-data';
 import type { Inventory } from './inventory';
 import type { Progress } from './progress';
@@ -65,7 +65,8 @@ export function upgradeUnlocked(progress: Progress, research: ResearchState, mac
   if (progress.career) return progress.career.technologies.includes(level === 2 ? 'automation' : 'robotics');
   const mk2 = RESEARCH_IDS.some(id => {
     const { effect } = RESEARCH[id];
-    return (isDock(machine) ? effect.kind === 'dock-capacity' : effect.kind === 'upgrade' && effect.machine === machine) &&
+    // Docks, storage, routers, the laboratory and the headquarters follow the larger dock.
+    return (UTILITY_UPGRADES.includes(machine) ? effect.kind === 'dock-capacity' : effect.kind === 'upgrade' && effect.machine === machine) &&
       researched(progress, research, id);
   });
   if (level === 2) return mk2;
@@ -88,7 +89,7 @@ export function capacityOf(progress: Progress, research: ResearchState, type: Ma
 export function holdCapacity(
   progress: Progress, research: ResearchState, machine: { readonly type: MachineType; readonly level?: MachineLevel; readonly route?: unknown },
 ): number {
-  const factor = isDock(machine.type) ? DOCK_CAPACITY_FACTOR[machine.level ?? 1] : 1;
+  const factor = CAPACITY_UPGRADES.includes(machine.type) ? DOCK_CAPACITY_FACTOR[machine.level ?? 1] : 1;
   if (machine.type === 'shipping' && machine.route) return TRANSFER.dockCapacity * factor;
   return capacityOf(progress, research, machine.type) * factor;
 }

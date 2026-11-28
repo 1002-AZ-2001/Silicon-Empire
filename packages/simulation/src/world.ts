@@ -1,6 +1,6 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  ELEVATED, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  ELEVATED, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ResearchId,
@@ -54,11 +54,22 @@ export interface RouterFilter {
   readonly output: RouterSide;
 }
 
+/** Inputs of a merger, in the order it serves them. */
+export const MERGER_INPUTS = ['left', 'back', 'right'] as const;
+export type MergerInput = (typeof MERGER_INPUTS)[number];
+
+/** Filters a splitter can hold: one per level. */
+export function filterSlots(machine: Pick<Machine, 'level'>): number {
+  return UTILITY_LEVELS[machine.level ?? 1].filters;
+}
+
 export interface Machine extends Placement {
   readonly id: number;
   readonly paidCents: number;
-  /** Splitters only. */
-  readonly filter?: RouterFilter;
+  /** Splitters only: one filter per level, each for a different component. */
+  readonly filters?: readonly RouterFilter[];
+  /** Mergers from Mk2: the input served first whenever it has a unit. */
+  readonly priority?: MergerInput;
   /** Production machines only. Defaults to office, including in older saved workshops. */
   readonly model?: ProductModel;
   /** Production machines upgraded after research or licences run their batches faster. Absent means Mk1. */
@@ -195,7 +206,9 @@ export type Command =
   | { readonly kind: 'start-sale'; readonly model: ProductModel }
   | { readonly kind: 'cancel-sale' }
   | { readonly kind: 'publish-design'; readonly spec: PcDesign }
-  | { readonly kind: 'configure'; readonly id: number; readonly filter: RouterFilter | null }
+  /** Sets filter `slot` of a splitter (the next free slot adds one), or removes it with `null`. */
+  | { readonly kind: 'configure'; readonly id: number; readonly filter: RouterFilter | null; readonly slot?: number }
+  | { readonly kind: 'set-priority'; readonly id: number; readonly input: MergerInput | null }
   | { readonly kind: 'set-product-model'; readonly id: number; readonly model: ProductModel }
   | { readonly kind: 'rotate'; readonly id: number }
   | { readonly kind: 'demolish'; readonly id: number }
@@ -209,7 +222,7 @@ export type Command =
 
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
-  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'configure',
+  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'configure', 'set-priority',
   'set-product-model', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
@@ -1163,10 +1176,31 @@ export function applyCommand(world: World, command: Command): CommandResult {
 
   if (command.kind === 'configure') {
     if (machine.type !== 'splitter') return { ok: false, reason: 'not-a-splitter' };
-    const rest: Machine = { type: machine.type, x: machine.x, y: machine.y, rotation: machine.rotation, id: machine.id, paidCents: machine.paidCents };
-    const configured: Machine = command.filter
-      ? { ...rest, filter: { item: command.filter.item, output: command.filter.output } }
-      : rest;
+    const current = machine.filters ?? [];
+    const slot = command.slot ?? 0;
+    if (!Number.isInteger(slot) || slot < 0 || slot > current.length || slot >= filterSlots(machine)) return { ok: false, reason: 'invalid-order' };
+    const filters = [...current];
+    if (command.filter) {
+      const { item, output } = command.filter;
+      if (!(item in ITEMS) || !ROUTER_SIDES.includes(output) || filters.some((filter, index) => index !== slot && filter.item === item)) {
+        return { ok: false, reason: 'invalid-order' };
+      }
+      filters[slot] = { item, output };
+    } else filters.splice(slot, 1);
+    const configured: Machine = { ...machine, filters };
+    if (filters.length === 0) delete (configured as { filters?: readonly RouterFilter[] }).filters;
+    return {
+      ok: true,
+      world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? configured : candidate) },
+      machine: configured,
+    };
+  }
+
+  if (command.kind === 'set-priority') {
+    if (machine.type !== 'merger' || (machine.level ?? 1) < 2) return { ok: false, reason: 'not-upgradable' };
+    if (command.input !== null && !MERGER_INPUTS.includes(command.input)) return { ok: false, reason: 'invalid-order' };
+    const configured: Machine = { ...machine, priority: command.input ?? undefined };
+    if (!command.input) delete (configured as { priority?: MergerInput }).priority;
     return {
       ok: true,
       world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? configured : candidate) },

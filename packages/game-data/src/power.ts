@@ -53,9 +53,16 @@ export const UPGRADE_COSTS: Readonly<Partial<Record<MachineType, Readonly<Record
   'ram-fab': { 2: 800_000, 3: 1_600_000 },
   'cpu-fab': { 2: 1_500_000, 3: 3_000_000 },
   'gpu-fab': { 2: 1_800_000, 3: 3_600_000 },
-  // Docks: half their price for Mk2, their price for Mk3.
+  // Docks, storage, routers and the lab: half their price for Mk2, their price for Mk3.
   receiving: { 2: 210_000, 3: 420_000 },
   shipping: { 2: 80_000, 3: 160_000 },
+  storage: { 2: 30_000, 3: 60_000 },
+  warehouse: { 2: 125_000, 3: 250_000 },
+  splitter: { 2: 7_500, 3: 15_000 },
+  merger: { 2: 7_500, 3: 15_000 },
+  lab: { 2: 250_000, 3: 500_000 },
+  // The headquarters is free to build: its upgrades have their own price.
+  headquarters: { 2: 500_000, 3: 1_000_000 },
 };
 
 /** Receiving and shipping docks: an upgrade adds a port (see MACHINES) and multiplies what they hold. */
@@ -65,6 +72,27 @@ export const DOCK_CAPACITY_FACTOR: Readonly<Record<MachineLevel, number>> = { 1:
 export function isDock(type: MachineType): type is (typeof DOCK_TYPES)[number] {
   return (DOCK_TYPES as readonly MachineType[]).includes(type);
 }
+
+/** Buildings whose upgrade multiplies what they hold by `DOCK_CAPACITY_FACTOR`. */
+export const CAPACITY_UPGRADES: readonly MachineType[] = [...DOCK_TYPES, 'storage', 'warehouse'];
+
+/** Buildings upgraded for what they do, not for speed: no batches, so no wear and no power change. */
+export const UTILITY_UPGRADES: readonly MachineType[] = [...CAPACITY_UPGRADES, 'splitter', 'merger', 'lab', 'headquarters'];
+
+/**
+ * Effects of the utility upgrades: filters of a splitter (one per level), research analysis speed of the
+ * laboratory in percent, milestone rewards and career wholesale prices raised by the headquarters.
+ */
+export const UTILITY_LEVELS: Readonly<Record<MachineLevel, {
+  readonly filters: number;
+  readonly analysisPercent: number;
+  readonly rewardPercent: number;
+  readonly wholesalePercent: number;
+}>> = {
+  1: { filters: 1, analysisPercent: 100, rewardPercent: 0, wholesalePercent: 0 },
+  2: { filters: 2, analysisPercent: 150, rewardPercent: 10, wholesalePercent: 2 },
+  3: { filters: 3, analysisPercent: 200, rewardPercent: 20, wholesalePercent: 4 },
+};
 
 export const WEAR = {
   /** A machine stops at this wear until it is repaired. */
