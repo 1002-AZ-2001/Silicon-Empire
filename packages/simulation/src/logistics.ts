@@ -171,7 +171,7 @@ function computeLinks(world: Layout): Links {
   });
 
   const outputs = world.machines.flatMap(machine => {
-    const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress));
+    const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
     return portsOf(machine).flatMap((port): Links['outputs'][number][] => {
       if (port.kind === 'input') return [];
       const target = targetFrom(port.tile, port.side);
@@ -206,7 +206,7 @@ function computeLinks(world: Layout): Links {
   });
 
   const producers = world.machines.flatMap(machine => {
-    const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress));
+    const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
     return recipe ? [{ id: machine.id, recipe }] : [];
   });
 
@@ -325,7 +325,7 @@ export function canReceive(
   }
   if (machine.type === 'lab') return researchStillNeeded(world.research, item) > 0;
   const stock = world.stocks[id] ?? {};
-  const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress));
+  const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
   if (recipe) return inputRoom(recipe, stock, item) > 0;
   return holdCapacity(world.progress, world.research, machine) - inventoryTotal(stock) > 0;
 }

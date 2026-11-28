@@ -81,6 +81,10 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.24.0** relie directement les machines aux répartiteurs et fusionneurs, étend les améliorations Mk2/Mk3 (stockage, entrepôt, routeurs, laboratoire, Direction) et ajoute des statistiques dans la barre du haut.
 
+**v0.26.0** fait commencer la partie par l’achat d’un terrain à Valmont, ajoute les vues Monde, Ville et Usine, et l’extraction de minerais (gisements, extracteurs, raffineries).
+
+**v0.27.0** (prévue) : cadence réglable des machines, recettes alternatives, taux par minute et planificateur de production.
+
 **v0.25.0** ajoute l’énergie avancée : panneaux solaires (jour, nuit et saisons), batteries, onduleurs, disjoncteur et panneau Énergie.
 
 **v0.23.0** ajoute en carrière le marketing (campagnes par marché), la réputation (contrats à l’heure, rebuts) qui module les prix, et des événements (pénurie, grève des fournisseurs, boom de la demande).

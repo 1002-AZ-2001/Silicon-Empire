@@ -23,6 +23,7 @@ import { WorldPanel } from './WorldPanel';
 import { CompetitionPanel, eventText, newsText } from './CompetitionPanel';
 import { StatsBar } from './StatsBar';
 import { EnergyPanel } from './EnergyPanel';
+import { TownPanel } from './TownMap';
 import { Dialog, Icon, gameTime } from './shared';
 import { useWorld } from './use-world';
 import type { World } from '@silicon-empire/simulation';
@@ -56,6 +57,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
   const worldOpen = useStore(controls.store, state => state.worldOpen);
   const competitionOpen = useStore(controls.store, state => state.competitionOpen);
   const energyOpen = useStore(controls.store, state => state.energyOpen);
+  const [townOpen, setTownOpen] = useState(false);
   const [tutorialHidden, setTutorialHidden] = useTutorialHidden(session.id);
   const career = world.progress.career;
   // The map, the inspector, the construction bar and the shop work on the site shown.
@@ -313,6 +315,18 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
             >{option === 0 ? t.workshop.pause : `×${option}`}</button>
           ))}
         </div>
+        <div className="speed-control view-switch" role="group" aria-label={t.views.label}>
+          <button type="button" className="speed-button" aria-pressed={worldOpen} disabled={!career}
+            title={career ? undefined : t.views.worldCareer}
+            onClick={() => { setTownOpen(false); controls.store.setState({ worldOpen: true }); }}>
+            {t.views.world}
+            {career && career.abroad.shipments.length > 0 && <small className="button-detail"> · {career.abroad.shipments.length}</small>}
+          </button>
+          <button type="button" className="speed-button" aria-pressed={townOpen}
+            onClick={() => { controls.store.setState({ worldOpen: false }); setTownOpen(true); }}>{t.views.town}</button>
+          <button type="button" className="speed-button" aria-pressed={!worldOpen && !townOpen}
+            onClick={() => { controls.store.setState({ worldOpen: false }); setTownOpen(false); }}>{t.views.factory}</button>
+        </div>
         {world.sites.length > 0 && (
           <label className="site-select">
             <span>{t.sites.label}</span>
@@ -336,10 +350,6 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
             </button>
             <button type="button" className="button" onClick={() => controls.store.setState({ competitionOpen: true })}>
               {t.competition.title}
-            </button>
-            <button type="button" className="button" onClick={() => controls.store.setState({ worldOpen: true })}>
-              {t.world.title}
-              {career.abroad.shipments.length > 0 && <small className="button-detail"> · {career.abroad.shipments.length}</small>}
             </button>
             <button type="button" className="button" onClick={() => controls.store.setState({ eraOpen: true })}>
               {t.eras.title}
@@ -403,6 +413,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
       {career && bankOpen && (
         <BankPanel world={world} career={career} controls={controls} onClose={() => controls.store.setState({ bankOpen: false })} />
       )}
+      {townOpen && <TownPanel plot={world.plot ?? 'workshop'} onClose={() => setTownOpen(false)} />}
       {energyOpen && <EnergyPanel world={view} controls={controls} onClose={() => controls.store.setState({ energyOpen: false })} />}
       {career && competitionOpen && <CompetitionPanel career={career} world={world} controls={controls} onClose={() => controls.store.setState({ competitionOpen: false })} />}
       {career && worldOpen && (

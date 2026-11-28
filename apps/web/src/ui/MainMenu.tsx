@@ -5,18 +5,20 @@ import { BACKUP_LIMIT_BYTES, downloadBackup, parseBackup } from '../persistence/
 import { addSave, listSaves, loadSave, removeSave } from '../persistence/indexed-saves';
 import { MAX_WORKSHOP_NAME, createSaveId } from '../persistence/save-data';
 import { CURRENCIES, LOCALES, LOCALE_NAMES, resolveCurrency, setCurrency, setLocale, useCurrencyChoice, useI18n } from '../i18n';
-import type { StartYear } from '@silicon-empire/game-data';
+import type { PlotId, StartYear } from '@silicon-empire/game-data';
 import type { GameMode } from '@silicon-empire/simulation';
 import type { CurrencyChoice } from '../i18n';
 import { Dialog, Icon } from './shared';
 import { UpdatePanel } from './UpdatePanel';
+import { PlotPicker } from './TownMap';
 import type { SaveRecord } from '../persistence/save-data';
 
 export function MainMenu({ onNewGame, onResume }: {
-  onNewGame: (name: string, mode: GameMode, startYear: StartYear) => void;
+  onNewGame: (name: string, mode: GameMode, startYear: StartYear, plot: PlotId) => void;
   onResume: (save: SaveRecord) => void;
 }) {
   const [saves, setSaves] = useState<SaveRecord[] | null>(null);
+  const [pending, setPending] = useState<{ name: string; mode: GameMode; year: StartYear } | null>(null);
   const [unreadable, setUnreadable] = useState(0);
   const [storageError, setStorageError] = useState<'storageUnavailable' | 'saveMissing' | 'readFailed' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,11 +145,12 @@ export function MainMenu({ onNewGame, onResume }: {
             const name = form.get('name');
             const mode = form.get('mode');
             const year = START_YEARS.find(option => String(option) === form.get('startYear')) ?? START_YEARS[0];
-            onNewGame(
-              typeof name === 'string' && name.trim() ? name.trim() : t.menu.defaultName,
-              mode === 'sandbox' || mode === 'progression' ? mode : 'career',
+            // The plot comes next, as in a life simulation: choose and buy the land, then build.
+            setPending({
+              name: typeof name === 'string' && name.trim() ? name.trim() : t.menu.defaultName,
+              mode: mode === 'sandbox' || mode === 'progression' ? mode : 'career',
               year,
-            );
+            });
           }}>
             <label htmlFor="workshop-name">{t.menu.nameLabel}</label>
             <input id="workshop-name" name="name" placeholder={t.menu.defaultName} maxLength={MAX_WORKSHOP_NAME} autoComplete="off" disabled={busy} />
@@ -173,6 +176,14 @@ export function MainMenu({ onNewGame, onResume }: {
               {t.menu.newGame} <Icon name="arrow" />
             </button>
           </form>
+
+          {pending && (
+            <PlotPicker
+              career={pending.mode === 'career'}
+              onCancel={() => setPending(null)}
+              onBuy={plot => { setPending(null); onNewGame(pending.name, pending.mode, pending.year, plot); }}
+            />
+          )}
 
           <section className="save-panel" aria-labelledby="saved-workshops">
             <h2 id="saved-workshops"><Icon name="folder" /> {t.menu.saved}</h2>

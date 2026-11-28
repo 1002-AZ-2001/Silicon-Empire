@@ -25,6 +25,8 @@ export const ITEM_TYPES = [
   'psu-linear', 'psu-at', 'case-desk', 'case-tower', 'gpu-3d', 'gpu-256m',
   // Semiconductors made in a career workshop.
   'silicon-wafer', 'chip-substrate', 'chip-ram', 'chip-cpu', 'chip-gpu',
+  // Ores dug out of the deposits of a plot (v0.26.0).
+  'copper-ore', 'quartz-sand', 'iron-ore',
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
@@ -206,4 +208,7 @@ export const ITEMS = z.record(z.enum(ITEM_TYPES), itemDefinition.readonly()).rea
   'chip-ram': { category: 'component', manufacturer: 'Silicon Empire', unitCostCents: 7_500 },
   'chip-cpu': { category: 'component', manufacturer: 'Silicon Empire', unitCostCents: 20_000 },
   'chip-gpu': { category: 'component', manufacturer: 'Silicon Empire', unitCostCents: 26_000 },
+  'copper-ore': { category: 'raw', manufacturer: 'Gisement', unitCostCents: 600 },
+  'quartz-sand': { category: 'raw', manufacturer: 'Gisement', unitCostCents: 500 },
+  'iron-ore': { category: 'raw', manufacturer: 'Gisement', unitCostCents: 700 },
 } satisfies Record<ItemType, z.input<typeof itemDefinition>>);

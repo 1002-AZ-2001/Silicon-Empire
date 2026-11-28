@@ -1,5 +1,5 @@
 import {
-  BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
+  BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
   publishedDesignSchema,
 } from '@silicon-empire/game-data';
 import {
@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -931,7 +931,7 @@ const energyV25 = z.strictObject({
 
 /** Version 25 (v0.25.0): battery charges and breaker of each layout. */
 const saveV25 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(25),
   ...header,
   world: z.strictObject({
     ...worldV24,
@@ -946,10 +946,34 @@ function migrateV24(value: unknown): z.input<typeof saveV25> | null {
   if (!v24.success) return null;
   const empty = { charges: {}, overloadTicks: 0, trippedUntil: 0 };
   const { world } = v24.data;
-  return { ...v24.data, version: SAVE_VERSION, world: { ...world, energy: empty, sites: world.sites.map(site => ({ ...site, energy: empty })) } };
+  return { ...v24.data, version: 25, world: { ...world, energy: empty, sites: world.sites.map(site => ({ ...site, energy: empty })) } };
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24];
+const worldV25 = saveV25.shape.world.shape;
+const machinesV26 = z.array(worldV25.machines.element.extend({
+  ore: z.enum(ORES).optional(),
+  purity: z.enum(PURITIES).optional(),
+})).max(WORKSHOP.columns * WORKSHOP.rows);
+
+/** Version 26 (v0.26.0): the plot bought at the start, and extractors with their deposit's ore. */
+const saveV26 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV25,
+    plot: z.enum(PLOT_IDS).optional(),
+    machines: machinesV26,
+    sites: z.array(worldV25.sites.element.extend({ machines: machinesV26 })).max(REGION_IDS.length),
+  }),
+});
+
+/** Earlier workshops stand on the old workshop plot, which needs no field. */
+function migrateV25(value: unknown): z.input<typeof saveV26> | null {
+  const v25 = saveV25.safeParse(value);
+  return v25.success ? { ...v25.data, version: SAVE_VERSION } : null;
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -962,7 +986,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV25.safeParse(current);
+  const decoded = saveV26.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

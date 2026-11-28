@@ -1,7 +1,7 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
+  ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ResearchId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
@@ -17,11 +17,11 @@ import { regionOpen, transitTicks, validSubsidiarySettings } from './abroad';
 import { careerDate, techAvailable, techSpent } from './career';
 import { supplyBounds } from './competition';
 import type { CareerState } from './career';
-import { landConnected, landSpent, ownsFootprint, ownsTile } from './land';
+import { initialParcelsOf, landConnected, landSpent, ownsFootprint, ownsTile } from './land';
 import { HOME_ONLY_MACHINES, allMachines, layoutsOf } from './sites';
 import { MAX_TRANSFER_TICKS, placeOf, validRoute } from './transfers';
 import type { Place } from './transfers';
-import { MERGER_INPUTS, ROUTER_SIDES, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, validHouseChips } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, depositAt, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, validHouseChips } from './world';
 import type { Machine, World } from './world';
 
 /** Milestones were completed in an order the rules allow, and deliveries match the remaining costs. */
@@ -189,7 +189,7 @@ function checkUtilities(world: World, layouts: readonly World[]): boolean {
     const layout = layouts.find(candidate => candidate.machines.some(machine => String(machine.id) === id));
     const machine = layout?.machines.find(candidate => String(candidate.id) === id);
     return layout !== undefined && machine !== undefined && POWER_USE_KW[machine.type] !== undefined &&
-      recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress)) !== undefined &&
+      recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore) !== undefined &&
       Number.isInteger(wear) && wear > 0 && wear <= WEAR.breakdown;
   });
 }
@@ -253,7 +253,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
   if (!checkEnergy(world)) return null;
   if (world.parcels.some((parcel, index) => !Number.isInteger(parcel) || parcel < 0 ||
     parcel >= LAND.gridColumns * LAND.gridRows || (index > 0 && parcel <= (world.parcels[index - 1] as number))) ||
-    !landConnected(world) || (world.parcels.length > LAND.initialParcels.length && !landUnlocked(world.progress))) return null;
+    !landConnected(world) || (world.parcels.length > initialParcelsOf(world).length && !landUnlocked(world.progress))) return null;
   let previousCable = -1;
   for (const tile of world.cables) {
     if (!Number.isInteger(tile) || tile <= previousCable || tile >= world.columns * world.rows ||
@@ -290,12 +290,16 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
       !ownsFootprint(world, footprint)) return null;
     if (!unlocked.has(machine.type) && !machineUnlocked(world, machine.type)) return null;
     if (machine.elevated !== undefined && (machine.elevated !== true || !isConveyor(machine.type) || !machineUnlocked(world, 'ramp-up'))) return null;
+    // An extractor stands on a deposit and digs its ore; no other building carries an ore.
+    const deposit = machine.type === 'extractor' ? depositAt(world, machine) : undefined;
+    if (machine.type === 'extractor' ? !deposit || machine.ore !== deposit.ore || machine.purity !== deposit.purity
+      : machine.ore !== undefined || machine.purity !== undefined) return null;
     if (machine.level !== undefined && ((machine.level !== 2 && machine.level !== 3) ||
       !upgradeUnlocked(world.progress, world.research, machine.type, machine.level) ||
       (machine.level === 3 && !upgradeUnlocked(world.progress, world.research, machine.type, 2)))) {
       return null;
     }
-    if (machine.model && (!recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress)) || !modelUnlocked(world.progress, machine.model))) {
+    if (machine.model && (!recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore) || !modelUnlocked(world.progress, machine.model))) {
       return null;
     }
     previousId = machine.id;
@@ -342,7 +346,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     const machine = machines.get(id);
     const total = inventoryTotal(stock);
     if (!machine || total === 0) return null;
-    const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress));
+    const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
     if (recipe) {
       if (!fitsInputStock(recipe, stock)) return null;
     } else if (total > holdCapacity(world.progress, world.research, machine)) {
@@ -353,7 +357,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
 
   for (const [id, state] of Object.entries(world.production)) {
     const machine = machines.get(id);
-    const recipe = machine && recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress));
+    const recipe = machine && recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
     if (!recipe) return null;
     const rejected = recipe.rejection?.item;
     if (!state.batch && inventoryTotal(state.output) === 0) return null;
@@ -437,6 +441,7 @@ function checkSites(world: World): boolean {
 export function checkIntegrity(world: World): boolean {
   if (!checkProgress(world.progress, world.tick) || !checkResearch(world.progress, world.research) || !checkStaff(world)) return false;
   if (!checkSites(world)) return false;
+  if (world.plot !== undefined && !PLOT_IDS.includes(world.plot)) return false;
   const layouts = layoutsOf(world);
   if (!checkUtilities(world, layouts) || !validCompany(world.company)) return false;
   const { active, completed } = world.sales;
@@ -459,11 +464,11 @@ export function checkIntegrity(world: World): boolean {
   const career = world.progress.career;
   const capitalCeiling = (career ? CAREER.initialCapitalCents + career.borrowedCents + career.marketRevenueCents + career.abroad.revenueCents
     : WORKSHOP.initialCapitalCents) +
-    rewardsEarned(world.progress) + (world.progress.rewardBonusCents ?? 0) + revenueCents;
+    rewardsEarned(world.progress) + (world.progress.rewardBonusCents ?? 0) + revenueCents + (world.plot ? plotBudget(career !== undefined) : 0);
   if (!checkTransfers(world)) return false;
   let bookedCapital = world.capitalCents + world.ledger.purchaseSpentCents + world.staff.paidCents + world.transfers.spentCents +
     (career ? career.repaidCents + techSpent(career) + career.retoolCents + career.abroad.spentCents + career.competition.marketingSpentCents : 0) +
-    world.utilities.spentCents;
+    world.utilities.spentCents + (world.plot ? PLOTS[world.plot].priceCents : 0);
 
   const ids: LayoutIds = { machines: new Set(), items: new Set() };
   // Goods between two sites are still the company's.

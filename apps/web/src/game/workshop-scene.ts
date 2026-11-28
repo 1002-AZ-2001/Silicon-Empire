@@ -1,7 +1,7 @@
 import { CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, LAND, MACHINE_TYPES, TIME, WORKSHOP, isBelt, isConveyor, isLineType, recipeOf } from '@silicon-empire/game-data';
 import type { ConveyorType } from '@silicon-empire/game-data';
 import {
-  checkBuild, checkCables, checkMove, checkFloor, checkLine, fitsMap, siteOf, siteView, footprintOf, linksOf, machineAt, neighbour, portsOf, previewTarget, productionStatus,
+  checkBuild, checkCables, checkMove, depositsOf, checkFloor, checkLine, fitsMap, siteOf, siteView, footprintOf, linksOf, machineAt, neighbour, portsOf, previewTarget, productionStatus,
   ownedBounds, parcelBounds, parcelForSale, parcelPrice, powerOf, roomsOf,
 } from '@silicon-empire/simulation';
 import Phaser from 'phaser';
@@ -116,6 +116,9 @@ export class WorkshopScene extends Phaser.Scene {
   private roomTint!: Phaser.GameObjects.Graphics;
   private roomLabels!: Phaser.GameObjects.Container;
   private land!: Phaser.GameObjects.Graphics;
+  /** Deposits of the plot, under the buildings. */
+  private deposits!: Phaser.GameObjects.Graphics;
+  private drawnDeposits: string | null = null;
   private landLabels!: Phaser.GameObjects.Container;
   private drawnParcels: World['parcels'] | null = null;
   private landscape!: Landscape;
@@ -171,6 +174,7 @@ export class WorkshopScene extends Phaser.Scene {
     this.cableLayer = this.add.graphics().setDepth(0.9);
     this.roomLabels = this.add.container(0, 0).setDepth(2.6);
     this.land = this.add.graphics().setDepth(2.7);
+    this.deposits = this.add.graphics().setDepth(0.95);
     this.landLabels = this.add.container(0, 0).setDepth(2.75);
     this.equipment = this.add.container(0, 0).setDepth(1);
     this.units = this.add.container(0, 0).setDepth(1.5);
@@ -498,8 +502,29 @@ export class WorkshopScene extends Phaser.Scene {
     }
   }
 
+  /** Ore patches where an extractor can stand: rock colour of the ore, a ring by purity. */
+  private drawDeposits(world: World) {
+    const key = `${world.region ?? ''}:${world.plot ?? ''}`;
+    if (key === this.drawnDeposits) return;
+    this.drawnDeposits = key;
+    this.deposits.clear();
+    const colors = { 'copper-ore': 0xd08a5a, 'quartz-sand': 0xe6dcb8, 'iron-ore': 0x9a6f62 } as const;
+    const rings = { poor: 1, normal: 2, rich: 3 } as const;
+    for (const deposit of depositsOf(world)) {
+      const left = deposit.x * TILE;
+      const top = deposit.y * TILE;
+      this.deposits.fillStyle(0x1b2520, 0.85).fillRect(left, top, TILE * 2, TILE * 2);
+      this.deposits.fillStyle(colors[deposit.ore], 0.9);
+      for (const [dx, dy, size] of [[12, 14, 9], [34, 10, 7], [22, 34, 11], [44, 40, 8], [10, 46, 6]] as const) {
+        this.deposits.fillCircle(left + dx, top + dy, size);
+      }
+      this.deposits.lineStyle(rings[deposit.purity] * 1.5, colors[deposit.ore], 0.9).strokeRect(left + 2, top + 2, TILE * 2 - 4, TILE * 2 - 4);
+    }
+  }
+
   private drawEquipment(world: World) {
     this.drawLand(world);
+    this.drawDeposits(world);
     this.drawCables(world);
     if (world.machines === this.drawnMachines && world.floors === this.drawnFloors) return;
     const layoutChanged = world.machines !== this.drawnMachines;
@@ -621,7 +646,7 @@ export class WorkshopScene extends Phaser.Scene {
     this.litWorld = world;
     this.statusLights.clear();
     for (const machine of world.machines) {
-      if (!recipeOf(machine.type)) continue;
+      if (!recipeOf(machine.type, undefined, undefined, undefined, undefined, machine.ore)) continue;
       const status = productionStatus(world, machine.id);
       const color = status === 'working' ? 0xbde778 : status === 'starved' ? 0xf0b24a : 0xff8267;
       const { x, y, width } = footprintOf(machine);

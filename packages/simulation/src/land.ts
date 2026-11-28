@@ -1,7 +1,12 @@
-import { LAND } from '@silicon-empire/game-data';
+import { LAND, PLOTS } from '@silicon-empire/game-data';
 import type { Footprint, Tile, World } from './world';
 
-type Land = Pick<World, 'parcels'>;
+type Land = Pick<World, 'parcels'> & Partial<Pick<World, 'plot' | 'region'>>;
+
+/** Parcels owned from the start: those of the chosen plot at home, the four first ones at a site abroad. */
+export function initialParcelsOf(land: Land): readonly number[] {
+  return land.region ? LAND.initialParcels : PLOTS[land.plot ?? 'workshop'].parcels;
+}
 
 export function parcelOf(tile: Tile): number {
   return Math.floor(tile.y / LAND.parcelSize) * LAND.gridColumns + Math.floor(tile.x / LAND.parcelSize);
@@ -39,12 +44,12 @@ function neighbours(parcel: number): number[] {
 
 /** Price of the next parcel: each purchase costs one step more than the previous one. */
 export function parcelPrice(land: Land): number {
-  return LAND.firstPriceCents + LAND.priceStepCents * (land.parcels.length - LAND.initialParcels.length);
+  return LAND.firstPriceCents + LAND.priceStepCents * (land.parcels.length - initialParcelsOf(land).length);
 }
 
 /** Capital spent on the parcels bought so far. */
 export function landSpent(land: Land): number {
-  const bought = land.parcels.length - LAND.initialParcels.length;
+  const bought = land.parcels.length - initialParcelsOf(land).length;
   return bought * LAND.firstPriceCents + LAND.priceStepCents * bought * (bought - 1) / 2;
 }
 
@@ -56,9 +61,10 @@ export function parcelForSale(land: Land, parcel: number): boolean {
 
 /** Owned parcels form one area that contains the starting parcels. */
 export function landConnected(land: Land): boolean {
-  if (!LAND.initialParcels.every(parcel => land.parcels.includes(parcel))) return false;
-  const reached = new Set<number>(LAND.initialParcels);
-  const queue: number[] = [...LAND.initialParcels];
+  const initial = initialParcelsOf(land);
+  if (!initial.every(parcel => land.parcels.includes(parcel))) return false;
+  const reached = new Set<number>(initial);
+  const queue: number[] = [...initial];
   for (let cursor = 0; cursor < queue.length; cursor++) {
     for (const next of neighbours(queue[cursor] as number)) {
       if (land.parcels.includes(next) && !reached.has(next)) {

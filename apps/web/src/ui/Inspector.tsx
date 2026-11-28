@@ -240,7 +240,7 @@ function PowerDetails({ world, machine, controls }: { world: World; machine: Mac
 function ProductionDetails({ world, machine, controls }: { world: World; machine: Machine; controls: WorkshopControls }) {
   const { t } = useI18n();
   const model = machine.model ?? 'office';
-  const recipe = recipeOf(machine.type, model, world.design, eraOf(world.progress), chipsOf(world.progress));
+  const recipe = recipeOf(machine.type, model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
   if (!recipe) return null;
   const options = PRODUCT_MODELS.filter(option => modelUnlocked(world.progress, option) && (option !== 'custom' || world.design))
     .map(value => ({ value, error: checkProductModel(world, machine, value) }));
@@ -571,7 +571,7 @@ function Logistics({ world, machine, controls }: { world: World; machine: Machin
     );
   }
   if (machine.type === 'splitter' || machine.type === 'merger') return <RouterDetails world={world} machine={machine} />;
-  if (recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress))) return <ProductionDetails world={world} machine={machine} controls={controls} />;
+  if (recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore)) return <ProductionDetails world={world} machine={machine} controls={controls} />;
   if (definition.capacity === 0) return null;
 
   const stock = world.stocks[machine.id] ?? {};

@@ -36,6 +36,10 @@ import rampDown from './ramp-down.png';
 import solarPanel from './solar-panel.png';
 import battery from './battery.png';
 import ups from './ups.png';
+import extractor from './extractor.png';
+import copperMill from './copper-mill.png';
+import kiln from './kiln.png';
+import ferriteFurnace from './ferrite-furnace.png';
 import type { ConveyorType, MachineType } from '@silicon-empire/game-data';
 
 export const MACHINE_ART: Record<MachineType, string> = {
@@ -46,6 +50,7 @@ export const MACHINE_ART: Record<MachineType, string> = {
   'grid-connection': gridConnection, generator, workstation, plant,
   'ram-fab': ramFab, 'cpu-fab': cpuFab, 'gpu-fab': gpuFab, 'tunnel-entrance': tunnelEntrance, 'tunnel-exit': tunnelExit,
   'ramp-up': rampUp, 'ramp-down': rampDown, 'solar-panel': solarPanel, battery, ups,
+  extractor, 'copper-mill': copperMill, kiln, 'ferrite-furnace': ferriteFurnace,
 };
 export { default as CABLE_ART } from './cable.png';
 import conveyorBelt from './conveyor-belt.png';

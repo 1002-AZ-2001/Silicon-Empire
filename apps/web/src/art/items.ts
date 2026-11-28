@@ -61,6 +61,9 @@ import chipSubstrate from './items/chip-substrate.png';
 import chipRam from './items/chip-ram.png';
 import chipCpu from './items/chip-cpu.png';
 import chipGpu from './items/chip-gpu.png';
+import copperOre from './items/copper-ore.png';
+import quartzSand from './items/quartz-sand.png';
+import ironOre from './items/iron-ore.png';
 import type { ItemType } from '@silicon-empire/game-data';
 
 export const ITEM_ART: Record<ItemType, string> = {
@@ -127,4 +130,7 @@ export const ITEM_ART: Record<ItemType, string> = {
   'chip-ram': chipRam,
   'chip-cpu': chipCpu,
   'chip-gpu': chipGpu,
+  'copper-ore': copperOre,
+  'quartz-sand': quartzSand,
+  'iron-ore': ironOre,
 };

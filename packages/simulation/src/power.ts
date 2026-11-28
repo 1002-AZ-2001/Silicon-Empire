@@ -1,4 +1,4 @@
-import { CALENDAR, ENERGY, LEVELS, POWER, POWER_SOURCES, POWER_USE_KW, STORAGE_UNITS, UTILITY_UPGRADES, WEAR } from '@silicon-empire/game-data';
+import { CALENDAR, ENERGY, LEVELS, PLOTS, PLOT_EFFECTS, POWER, POWER_SOURCES, POWER_USE_KW, STORAGE_UNITS, UTILITY_UPGRADES, WEAR } from '@silicon-empire/game-data';
 import type { Recipe, SkillLevel } from '@silicon-empire/game-data';
 import { tilesOf } from './rooms';
 import { developerPercent } from './company';
@@ -246,8 +246,10 @@ export function productionTicks(world: World, machine: Machine, recipe: Recipe, 
 /** Bill for the month: grid kW drawn and generator fuel. */
 export function monthlyPowerBill(world: World): number {
   if (!world.utilities.enabled) return 0;
+  // A plot by the river pays less for the grid.
+  const river = !world.region && PLOTS[world.plot ?? 'workshop'].traits.includes('river') ? PLOT_EFFECTS.riverBillPercent : 100;
   return powerOf(world).networks.reduce((total, network) =>
-    total + network.gridDemandKw * (POWER_SOURCES['grid-connection']?.billPerKwCents ?? 0) +
+    total + Math.ceil(network.gridDemandKw * (POWER_SOURCES['grid-connection']?.billPerKwCents ?? 0) * river / 100) +
       network.generators * (POWER_SOURCES.generator?.monthlyCents ?? 0), 0);
 }
 

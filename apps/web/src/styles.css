@@ -1135,3 +1135,20 @@ kbd {
 .energy-key { display: inline-block; width: 10px; height: 3px; vertical-align: middle; }
 .energy-supply-key { background: var(--lime); }
 .energy-demand-key { background: var(--danger); }
+
+/* Town map: plots to buy at the start, and the town view. */
+.town-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 18px; align-items: start; }
+@media (max-width: 760px) { .town-layout { grid-template-columns: 1fr; } }
+.town-map { width: 100%; border-radius: 6px; }
+.town-ground { fill: #22332a; }
+.town-highway { fill: #5a5f5c; }
+.town-river { fill: #2d5f7a; }
+.town-road { fill: #3b443f; }
+.town-plot { fill: #2f4a36; stroke: #6f8a74; stroke-width: .5; cursor: default; }
+.town-plot[role="button"] { cursor: pointer; }
+.town-plot:hover[role="button"] { fill: #38573f; }
+.town-plot-selected { fill: #3f6a43; stroke: var(--lime); stroke-width: 1; }
+.town-plot-owned { fill: #4d6a3a; stroke: var(--lime); stroke-width: 1.2; }
+.town-plot-label { fill: #e6eee8; font: 600 3.2px var(--mono); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.plot-details h3 { margin-top: 0; }
+.plot-details .stock-list li { grid-template-columns: minmax(0, 1fr) auto; }
