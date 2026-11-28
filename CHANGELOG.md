@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.23.0 — Marketing, réputation et événements (carrière)
+
+- **Campagnes** : dans le panneau Concurrence, choisir un marché et une portée. Locale, nationale ou internationale, la campagne coûte 5 %, 12 % ou 25 % d’un mois du marché au prix de référence (par exemple 2 100 € pour une campagne locale sur les bobines de condensateurs) et augmente la demande de 10 %, 20 % ou 35 % pendant 3 mois, ce qui relève l’indice de prix. Une campagne à la fois par marché.
+- **Réputation** (0 à 100, départ à 50) : +4 pour un contrat livré dans le mois, −6 pour un contrat dont l’échéance passe, +1 par mois de ventes, −1 par PC rejeté au contrôle (5 au plus par mois). Elle module tous les prix de la carrière, de 85 % (réputation 0) à 110 % (réputation 100), en plus de l’indice du marché. Les contrats de carrière ont désormais une échéance d’un mois ; un contrat en retard reste livrable.
+- **Événements**, tirés comme les guerres de prix (les mêmes dans chaque partie) :
+  - pénurie : une pièce coûte 50 % de plus à la boutique pendant 2 mois ;
+  - grève des fournisseurs : les livraisons non express prennent deux fois plus de temps pendant 1 mois ;
+  - boom de la demande : +30 % sur un marché pendant 2 mois.
+  L’atelier les annonce ; le panneau Concurrence les liste avec leur fin.
+- Le tableau des marchés montre la demande du mois, campagnes et booms compris. Le bouton de commande de l’inspecteur affiche maintenant le prix local des sites et les pénuries.
+- La sauvegarde v23 enregistre la réputation, les campagnes, les événements et l’échéance des contrats. Les carrières v22 démarrent à 50 de réputation, sans campagne ni événement.
+
 ## 0.22.0 — Convoyeurs à l’étage
 
 - **Étage** : le bouton Étage de la barre de construction (touche **E**) fait poser les convoyeurs sur piliers, au niveau supérieur. Ils passent au-dessus des convoyeurs, des tunnels, des répartiteurs, des fusionneurs, des murs et des portes, jamais au-dessus des autres bâtiments ; une machine ne peut pas non plus se construire sous eux. Ils coûtent le double du convoyeur au sol du même niveau (80 €, 240 € ou 600 €) et se tracent, se raccordent, se déplacent et se démolissent comme les autres.

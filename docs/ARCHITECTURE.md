@@ -65,6 +65,14 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Marketing et réputation (v0.23.0)
+
+- `packages/game-data/src/marketing.ts` : `CAMPAIGN_SIZES`, `CAMPAIGNS`, `MARKETING` (durées, réputation, événements, pièces exposées aux pénuries), `campaignCost`, `marketReferenceCents`, `reputationPercent`.
+- `CompetitionState` gagne `reputation`, `campaigns`, `events`, `marketingSpentCents` et `rejectsSeen`. `advanceCompetition` tire les événements après les guerres de prix (même générateur, donc mêmes événements dans chaque partie), calcule la demande avec `marketDemand` (campagne et boom), puis met à jour la réputation (mois de ventes, rebuts produits depuis la dernière clôture, passés par `advanceCareer`).
+- Prix : `marketPercent` et `contractPrice` multiplient l’indice par `reputationPercent` ; `validSaleTerms` élargit ses bornes en conséquence. Boutique : `purchaseLineCost(ligne, région, pièces en pénurie)`, `scarceItems`, `leadTicksOf` (grève). L’intégrité tolère un délai de livraison doublé.
+- Contrats : `SaleOrder.dueTick` (carrière, `MARKETING.contractTicks`) et `late`. Le pas de l’atelier marque le retard une fois (−6) ; la livraison complète avant l’échéance donne +4.
+- Commande `launch-campaign` (`checkCampaign`) ; le prix entre dans le capital engagé (`marketingSpentCents`). Format v23 ; `migrateV22` initialise la réputation à 50 et compte les rebuts déjà produits.
+
 ## Étage (v0.22.0)
 
 - `Placement.elevated` (convoyeurs seulement, `checkElevated` : rampes débloquées, sinon `not-elevatable`). `layersOf` : sol, étage, ou les deux pour une rampe (`ramp-up`, `ramp-down`, `isRamp`). `clashes` remplace l’intersection simple dans `checkFootprint` : deux bâtiments se gênent s’ils partagent un niveau, ou si un élément de l’étage seul surplombe autre chose qu’un bâtiment bas (`isLowBuilding` : tapis, routeurs, murs, portes). `buildCost` double le prix d’un convoyeur à l’étage (`ELEVATED.costFactor`).

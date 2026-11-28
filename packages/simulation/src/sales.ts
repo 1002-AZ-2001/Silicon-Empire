@@ -1,4 +1,4 @@
-import { CALENDAR, COMPETITION, ERA_IDS, HOUSE_CHIPS, ROLE_EFFECTS, designPower, saleOffer } from '@silicon-empire/game-data';
+import { CALENDAR, COMPETITION, ERA_IDS, HOUSE_CHIPS, MARKETING, ROLE_EFFECTS, designPower, saleOffer } from '@silicon-empire/game-data';
 import { addItems } from './inventory';
 import type { ItemType, SaleTerms } from '@silicon-empire/game-data';
 import type { Inventory } from './inventory';
@@ -6,6 +6,9 @@ import type { Inventory } from './inventory';
 export interface SaleOrder {
   readonly terms: SaleTerms;
   readonly delivered: number;
+  /** Career contracts: tick by which every unit should be delivered, and whether that day passed first. */
+  readonly dueTick?: number;
+  readonly late?: true;
 }
 
 export interface Sales {
@@ -46,11 +49,13 @@ export function validSaleTerms(terms: SaleTerms): boolean {
   if (!offer) return false;
   // Career PCs sell below the catalogue price when rivals lower the market index, and lower still once
   // a later era is on sale; classic contracts keep the catalogue price, which the index never moves.
+  // Reputation moves career prices by `worstPercent` to `bestPercent` on top of the index.
   const floor = COMPETITION.minPercent * (terms.era === undefined ? 100 : CALENDAR.minPricePercent);
-  const lowest = terms.model === 'custom' ? offer.unitPriceCents : Math.floor(offer.unitPriceCents * floor / 10_000);
+  const lowest = terms.model === 'custom' ? offer.unitPriceCents
+    : Math.floor(offer.unitPriceCents * floor * MARKETING.reputation.worstPercent / 1_000_000);
   return terms.revision === offer.revision && terms.item === offer.item && terms.units === offer.units &&
     terms.unitMaterialCents === offer.unitMaterialCents && terms.unitPriceCents >= lowest &&
     // Salespeople can raise the catalogue price by up to the largest sales bonus.
     terms.unitPriceCents <= Math.ceil(offer.unitPriceCents * (100 + ROLE_EFFECTS.maxSales * ROLE_EFFECTS.salesPercent) *
-      (terms.model === 'custom' ? 100 : COMPETITION.maxPercent) / 10_000);
+      (terms.model === 'custom' ? 100 : COMPETITION.maxPercent * MARKETING.reputation.bestPercent / 100) / 10_000);
 }

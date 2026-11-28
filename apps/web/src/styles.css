@@ -729,6 +729,8 @@ kbd {
 
 .stock-list img { width: 16px; height: 16px; image-rendering: pixelated; }
 .stock-list strong { font: 500 .76rem var(--mono); }
+.marketing-section { margin-top: 1.4rem; }
+.marketing-section .stock-list li { grid-template-columns: minmax(0, 1fr) auto; }
 
 .order-form {
   display: grid;

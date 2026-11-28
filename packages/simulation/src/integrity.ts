@@ -1,7 +1,7 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  ABROAD, CALENDAR, COMPETITION, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
+  ABROAD, CALENDAR, CAMPAIGN_SIZES, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ResearchId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
@@ -102,7 +102,26 @@ function checkCompetition(career: CareerState, tick: number): boolean {
     return !bounds || RIVALS[rival.id].markets[market as MarketId] === undefined || !Number.isInteger(units) ||
       (units ?? 0) < bounds.min || (units ?? 0) > bounds.max;
   }))) return false;
-  return competition.news.length <= COMPETITION.maxNews && competition.news.every(news => news.tick <= tick && RIVAL_IDS.includes(news.rival));
+  if (!competition.news.every(news => news.tick <= tick && RIVAL_IDS.includes(news.rival)) || competition.news.length > COMPETITION.maxNews) return false;
+  return checkMarketing(competition, tick);
+}
+
+/** Reputation in range, one campaign per market at most, events of the right shape, counters valid. */
+function checkMarketing(competition: CareerState['competition'], tick: number): boolean {
+  const { reputation, campaigns, events, marketingSpentCents, rejectsSeen } = competition;
+  if (!Number.isInteger(reputation) || reputation < 0 || reputation > MARKETING.reputation.max) return false;
+  if (!Number.isSafeInteger(marketingSpentCents) || marketingSpentCents < 0 || !Number.isSafeInteger(rejectsSeen) || rejectsSeen < 0) return false;
+  const markets = campaigns.map(campaign => campaign.market);
+  if (new Set(markets).size !== markets.length || campaigns.some(campaign => !MARKET_IDS.includes(campaign.market) ||
+    !CAMPAIGN_SIZES.includes(campaign.size) || !Number.isSafeInteger(campaign.endsTick) ||
+    campaign.endsTick > tick + MARKETING.campaignMonths * CALENDAR.monthTicks)) return false;
+  return events.length <= MARKETING.maxEvents && events.every(event => {
+    const months = MARKETING.events[event.kind]?.months;
+    if (months === undefined || !Number.isSafeInteger(event.tick) || event.tick > tick || event.endsTick !== event.tick + months * CALENDAR.monthTicks) return false;
+    if (event.kind === 'shortage') return event.market === undefined && (MARKETING.shortageItems as readonly string[]).includes(event.item ?? '');
+    if (event.kind === 'boom') return event.item === undefined && event.market !== undefined && MARKET_IDS.includes(event.market);
+    return event.item === undefined && event.market === undefined;
+  });
 }
 
 function checkProgress(progress: Progress, tick = 0): boolean {
@@ -292,7 +311,8 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
   for (const delivery of world.deliveries) {
     const id = String(delivery.dockId);
     if (!machines.has(id)) continue;
-    const lead = SUPPLIERS[delivery.supplier].leadTicks;
+    // A strike may have doubled the delivery time of lots ordered during it.
+    const lead = SUPPLIERS[delivery.supplier].leadTicks * MARKETING.events.strike.leadFactor;
     if (machines.get(id)?.type !== 'receiving' || !orderable.has(delivery.item) ||
       delivery.dueTick <= world.tick || delivery.dueTick - world.tick > lead) return null;
     const units = (reserved.get(id) ?? 0) + PURCHASE.lotSize;
@@ -401,6 +421,10 @@ export function checkIntegrity(world: World): boolean {
   const { active, completed } = world.sales;
   if (active && (!validSaleTerms(active.terms) || !modelUnlocked(world.progress, active.terms.model) ||
     !Number.isInteger(active.delivered) || active.delivered < 0 || active.delivered >= active.terms.units)) return false;
+  // Only a career contract has a due date; it is late once that date has passed.
+  if (active && (active.dueTick !== undefined || active.late !== undefined) && (!world.progress.career || active.dueTick === undefined ||
+    !Number.isSafeInteger(active.dueTick) || active.dueTick > world.tick + MARKETING.contractTicks ||
+    (active.late !== undefined && (active.late !== true || active.dueTick > world.tick)))) return false;
   if (active?.terms.design && (!world.design || !sameDesign(active.terms.design, world.design))) return false;
   if (completed.some(terms => !validSaleTerms(terms) || !modelUnlocked(world.progress, terms.model))) return false;
   const orderable = orderableItems(world.progress);
@@ -417,7 +441,8 @@ export function checkIntegrity(world: World): boolean {
     rewardsEarned(world.progress) + revenueCents;
   if (!checkTransfers(world)) return false;
   let bookedCapital = world.capitalCents + world.ledger.purchaseSpentCents + world.staff.paidCents + world.transfers.spentCents +
-    (career ? career.repaidCents + techSpent(career) + career.retoolCents + career.abroad.spentCents : 0) + world.utilities.spentCents;
+    (career ? career.repaidCents + techSpent(career) + career.retoolCents + career.abroad.spentCents + career.competition.marketingSpentCents : 0) +
+    world.utilities.spentCents;
 
   const ids: LayoutIds = { machines: new Set(), items: new Set() };
   // Goods between two sites are still the company's.

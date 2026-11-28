@@ -1,5 +1,5 @@
 import {
-  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, TUNNEL, ELEVATED, isBelt, isConveyor, isRamp, marketOfModel, recipeOf,
+  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, TUNNEL, ELEVATED, MARKETING, isBelt, isConveyor, isRamp, marketOfModel, recipeOf,
 } from '@silicon-empire/game-data';
 import type { Direction, EraId, ItemType, PortDefinition, Recipe, SubsidiaryProduct } from '@silicon-empire/game-data';
 import { addItems, inputRoom, inventoryTotal, mergeInventories, mostStocked } from './inventory';
@@ -13,14 +13,14 @@ import { acceptsSale } from './sales';
 import { advanceAbroad, marketOfProduct } from './abroad';
 import type { DockAccess } from './abroad';
 import { advanceCareer, erasBehind, localWholesalePrice, marketPercent, marketPrice, sellLocally, sellToMarket, wholesalePrice } from './career';
-import { recordSale } from './competition';
+import { clampReputation, recordSale } from './competition';
 import { managerMorale, researchBoost, restockItem, salesBonusPercent, technicianRepairs } from './company';
 import { advanceStaff, assignBaseOperators, operatorOf, staffRequired } from './staff';
 import { advanceUtilities, brokenDown, monthlyPowerBill, powerRatio, productionTicks } from './power';
 import { regionalMaterialPercent, regionalPayroll, siteView, withSite } from './sites';
 import { placeOf, transferCost, transferTicks } from './transfers';
 import { plantMorale, poolSizeOf, rejectionFor, staffRested } from './rooms';
-import { ROUTER_SIDES, dockSpace, footprintOf, layersOf, orderCost } from './world';
+import { ROUTER_SIDES, dockSpace, footprintOf, layersOf, orderCost, scarceItems } from './world';
 import type { BeltItem, Ledger, Machine, Placement, ProductionState, RouterState, Tile, World } from './world';
 
 const STEPS: readonly Tile[] = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
@@ -447,6 +447,12 @@ function stepLayout(world: World, company: boolean): World {
       }
       if (total === terms.units) {
         capitalCents += terms.units * terms.unitPriceCents;
+        // A contract finished before its due date raises the company's reputation.
+        const finished = progress.career;
+        if (finished && sales.active.dueTick !== undefined && !sales.active.late) {
+          const { competition } = finished;
+          progress = { ...progress, career: { ...finished, competition: { ...competition, reputation: clampReputation(competition.reputation + MARKETING.reputation.onTime) } } };
+        }
         sales = { active: null, completed: [...sales.completed, terms] };
       } else {
         sales = { ...sales, active: { terms, delivered: total } };
@@ -678,7 +684,7 @@ function stepLayout(world: World, company: boolean): World {
       if (dock.type !== 'receiving' || !dock.restock || operatorOf(staff, dock.id)?.role !== 'storekeeper') continue;
       const stock = stocks[dock.id] ?? {};
       const item = restockItem(world, dock, stock);
-      const cost = item && orderCost(item, 'express', regionalMaterialPercent(world));
+      const cost = item && orderCost(item, 'express', regionalMaterialPercent(world), scarceItems(world));
       if (!item || cost === undefined || capitalCents < cost || dockSpace({ ...world, stocks, deliveries }, dock.id) < PURCHASE.lotSize) continue;
       capitalCents -= cost;
       setStock(dock.id, current => addItems(current, item, PURCHASE.lotSize));
@@ -702,7 +708,13 @@ function stepLayout(world: World, company: boolean): World {
 
     if (progress.career) {
       let career;
-      ({ career, capitalCents } = advanceCareer(progress.career, tick, capitalCents));
+      ({ career, capitalCents } = advanceCareer(progress.career, tick, capitalCents, ledger.produced['pc-professional-rejected'] ?? 0));
+      // A contract still open on its due date costs reputation once.
+      const due = sales.active?.dueTick;
+      if (sales.active && due !== undefined && !sales.active.late && tick >= due) {
+        sales = { ...sales, active: { ...sales.active, late: true } };
+        career = { ...career, competition: { ...career.competition, reputation: clampReputation(career.competition.reputation - MARKETING.reputation.late) } };
+      }
       // Factories abroad: monthly production, then shipments reaching home.
       const docks: DockAccess = {
         space: id => world.machines.some(machine => machine.id === id && machine.type === 'receiving')

@@ -20,7 +20,7 @@ import { TutorialCard, tutorialTarget, useTutorialHidden } from './Tutorial';
 import type { TutorialTarget } from './Tutorial';
 import { SalesPanel } from './SalesPanel';
 import { WorldPanel } from './WorldPanel';
-import { CompetitionPanel, newsText } from './CompetitionPanel';
+import { CompetitionPanel, eventText, newsText } from './CompetitionPanel';
 import { Dialog, Icon, gameTime } from './shared';
 import { useWorld } from './use-world';
 import type { World } from '@silicon-empire/simulation';
@@ -133,6 +133,16 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
     previousNews.current = latest;
     if (!latest || latest === before) return;
     controls.store.setState({ feedback: { kind: latest.kind === 'price-war' ? 'error' : 'success', message: ({ t: text }) => newsText(text, latest) } });
+  }, [career, controls]);
+
+  // Announce market events: shortages, strikes and demand booms.
+  const previousEvent = useRef(career?.competition.events[0]);
+  useEffect(() => {
+    const before = previousEvent.current;
+    const latest = career?.competition.events[0];
+    previousEvent.current = latest;
+    if (!latest || latest === before) return;
+    controls.store.setState({ feedback: { kind: latest.kind === 'boom' ? 'success' : 'error', message: ({ t: text }) => eventText(text, latest) } });
   }, [career, controls]);
 
   // Announce the eras going on sale.
@@ -386,7 +396,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
       {career && bankOpen && (
         <BankPanel world={world} career={career} controls={controls} onClose={() => controls.store.setState({ bankOpen: false })} />
       )}
-      {career && competitionOpen && <CompetitionPanel career={career} onClose={() => controls.store.setState({ competitionOpen: false })} />}
+      {career && competitionOpen && <CompetitionPanel career={career} world={world} controls={controls} onClose={() => controls.store.setState({ competitionOpen: false })} />}
       {career && worldOpen && (
         <WorldPanel world={world} career={career} controls={controls} onClose={() => controls.store.setState({ worldOpen: false })} />
       )}

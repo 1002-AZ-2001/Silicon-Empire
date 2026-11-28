@@ -1308,6 +1308,19 @@ test('affiche les marchés, les rivaux et l’indice de prix dans la concurrence
   await expect(markets.getByRole('row', { name: 'Bureautique' })).toContainText('100');
   await expect(panel.getByRole('listitem', { name: 'Xinhe Electronics' })).toContainText('Depuis 1990');
   await expect(panel.getByText('Rien à signaler pour l’instant.')).toBeVisible();
+
+  // Marketing: neutral reputation, then a local campaign on the capacitor market.
+  await expect(panel.getByText('50 / 100')).toBeVisible();
+  await expect(panel.getByText('Effet sur vos prix de vente : 100 %.')).toBeVisible();
+  const before = await capital(page).innerText();
+  await panel.getByRole('combobox', { name: 'Marché' }).selectOption('capacitor-reel');
+  await panel.getByRole('combobox', { name: 'Portée' }).selectOption('local');
+  await panel.getByRole('button', { name: `Lancer la campagne · ${euros(2_100)}` }).click();
+  await expect(page.getByText(`Campagne lancée pour ${euros(2_100)}.`)).toBeVisible();
+  await expect(capital(page)).not.toHaveText(before);
+  await expect(markets.getByRole('row', { name: 'Bobine de condensateurs' })).toContainText('330');
+  await expect(panel.getByRole('button', { name: /^Lancer la campagne/ })).toBeDisabled();
+  await expect(panel.getByText('Une campagne est déjà en cours sur ce marché.')).toBeVisible();
 });
 
 test('bâtit une fonderie de processeurs et met les puces maison dans les PC', async ({ page }) => {
