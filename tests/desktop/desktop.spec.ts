@@ -30,6 +30,7 @@ test('lance le jeu installé, affiche la version et conserve une sauvegarde entr
   await page.getByLabel('Nom de l’atelier').fill('Atelier de bureau');
   await page.getByRole('radio', { name: /^Classique/ }).check();
   await page.getByRole('button', { name: 'Nouvelle partie' }).click();
+  await page.getByRole('dialog', { name: 'Choisissez votre terrain' }).getByRole('button', { name: /^Acheter ce terrain/ }).click();
   await expect(page.getByRole('region', { name: 'Grille interactive de l’atelier' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Enregistrer et quitter' }).click();
