@@ -7,7 +7,7 @@ import {
   ROUTER_SIDES, batchTicks, checkRoute, chipsOf, eraOf, layoutAt, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
-  buildCost, holdCapacity, upgradeUnlocked,
+  buildCost, holdCapacity, regionalMaterialPercent, scarceItems, upgradeUnlocked,
 } from '@silicon-empire/simulation';
 import { useState } from 'react';
 import { useStore } from 'zustand';
@@ -502,7 +502,7 @@ function OrderForm({ controls, world, dock }: { controls: WorkshopControls; worl
         </select>
       </label>
       <button className="button button-primary" type="submit" disabled={error !== null}>
-        {t.inspector.orderButton(PURCHASE.lotSize, money(orderCost(item, supplier)))}
+        {t.inspector.orderButton(PURCHASE.lotSize, money(orderCost(item, supplier, regionalMaterialPercent(world), scarceItems(world))))}
       </button>
       {error && <p className="order-hint text-error">{t.errors[error]}</p>}
       {pending.length > 0 && (

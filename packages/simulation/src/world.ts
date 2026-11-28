@@ -1,15 +1,16 @@
 import {
-  CALENDAR, CAREER, CUSTOM_ITEMS, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
+  CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
   ELEVATED, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ResearchId,
-  SupplierId,
+  SupplierId, CampaignSize, MarketId,
 } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
 import type { Inventory } from './inventory';
 import { chipsOf, createCareerProgress, createProgress, eraOf, milestoneAvailable, modelUnlocked, orderableItems, unlockedMachines } from './progress';
 import type { Progress } from './progress';
+import { activeCampaign, activeEvents } from './competition';
 import { NO_RESEARCH, capacityOf, holdCapacity, researchAvailable, researchMachines, upgradeUnlocked } from './research';
 import type { ResearchState } from './research';
 import type { Sales } from './sales';
@@ -184,6 +185,7 @@ export type Command =
   | { readonly kind: 'adopt-era'; readonly era: EraId }
   | { readonly kind: 'buy-factory'; readonly region: RegionId }
   | { readonly kind: 'set-house-chips'; readonly chips: readonly HouseChip[] }
+  | { readonly kind: 'launch-campaign'; readonly market: MarketId; readonly size: CampaignSize }
   | { readonly kind: 'at-site'; readonly region: RegionId; readonly command: SiteCommand }
   | { readonly kind: 'set-route'; readonly from: Place; readonly id: number; readonly route: Route | null }
   | ({ readonly kind: 'set-subsidiary'; readonly region: RegionId } & SubsidiarySettings)
@@ -229,7 +231,7 @@ export type CommandError = BuildError | OrderError | ModelError | SaleError | De
   'missing-machine' | 'not-a-splitter' | 'milestone-unavailable' | 'deliveries-pending' |
   'research-unavailable' | 'not-upgradable' | 'missing-candidate' | 'missing-employee' | 'staff-full' | 'not-staffed' |
   'parcel-unavailable' | 'not-career' | 'specialty-chosen' | 'loan-unavailable' | 'tech-unavailable' | 'bankrupt' | 'era-unavailable' | 'region-unavailable' | 'subsidiary-invalid' |
-  'not-worn';
+  'not-worn' | 'campaign-running';
 
 export type CommandResult =
   | { readonly ok: true; readonly world: World; readonly machine: Machine | null }
@@ -532,17 +534,32 @@ export function volumeDiscount(lots: number): number {
 
 /** Price of a shop line, supplier rate and volume discount included, rounded down to the cent. */
 /** Price of a shop line; `regionPercent` is the local price of materials at a site abroad. */
-export function purchaseLineCost({ item, supplier, lots }: PurchaseLine, regionPercent = 100): number {
+/** `scarce`: parts hit by a shortage, sold at `MARKETING.events.shortage.pricePercent`. */
+export function purchaseLineCost({ item, supplier, lots }: PurchaseLine, regionPercent = 100, scarce: readonly ItemType[] = []): number {
   const percent = SUPPLIERS[supplier].pricePercent * (100 - volumeDiscount(lots)) * regionPercent;
-  return Math.floor((ITEMS[item].unitCostCents ?? 0) * PURCHASE.lotSize * lots * percent / 1_000_000);
+  const shortage = scarce.includes(item) ? MARKETING.events.shortage.pricePercent : 100;
+  return Math.floor((ITEMS[item].unitCostCents ?? 0) * PURCHASE.lotSize * lots * percent * shortage / 100_000_000);
 }
 
-export function purchaseCost(lines: readonly PurchaseLine[], regionPercent = 100): number {
-  return lines.reduce((total, line) => total + purchaseLineCost(line, regionPercent), 0);
+export function purchaseCost(lines: readonly PurchaseLine[], regionPercent = 100, scarce: readonly ItemType[] = []): number {
+  return lines.reduce((total, line) => total + purchaseLineCost(line, regionPercent, scarce), 0);
 }
 
-export function orderCost(item: ItemType, supplier: SupplierId = 'express', regionPercent = 100): number {
-  return purchaseLineCost({ item, supplier, lots: 1 }, regionPercent);
+export function orderCost(item: ItemType, supplier: SupplierId = 'express', regionPercent = 100, scarce: readonly ItemType[] = []): number {
+  return purchaseLineCost({ item, supplier, lots: 1 }, regionPercent, scarce);
+}
+
+/** Parts the shop sells dearer during a shortage (career events). */
+export function scarceItems(world: Pick<World, 'progress' | 'tick'>): ItemType[] {
+  const career = world.progress.career;
+  return career ? activeEvents(career.competition, world.tick).flatMap(event => event.kind === 'shortage' && event.item ? [event.item] : []) : [];
+}
+
+/** Delivery time of a supplier; a strike makes the slow suppliers twice as slow. */
+export function leadTicksOf(world: Pick<World, 'progress' | 'tick'>, supplier: SupplierId): number {
+  const career = world.progress.career;
+  const strike = career && activeEvents(career.competition, world.tick).some(event => event.kind === 'strike');
+  return SUPPLIERS[supplier].leadTicks * (strike ? MARKETING.events.strike.leadFactor : 1);
 }
 
 /** Units a receiving dock can still accept: capacity minus its stock and the lots it awaits. */
@@ -567,7 +584,7 @@ export function checkPurchase(world: World, id: number, lines: readonly Purchase
     if (!orderable.has(line.item)) return 'locked';
     lots += line.lots;
   }
-  if (world.capitalCents < purchaseCost(lines, regionalMaterialPercent(world))) return 'insufficient-funds';
+  if (world.capitalCents < purchaseCost(lines, regionalMaterialPercent(world), scarceItems(world))) return 'insufficient-funds';
   if (lots * PURCHASE.lotSize > dockSpace(world, id)) return 'dock-full';
   return null;
 }
@@ -603,7 +620,9 @@ export function contractPrice(world: World, catalogueCents: number, model: Produ
   const career = world.progress.career;
   const percent = career ? obsolescence(erasBehind(career)) : 100;
   // Rivals move the price of PC contracts in a career.
-  const index = career && model !== 'custom' ? career.competition.prices[marketOfModel(model)] : 100;
+  const index = career && model !== 'custom'
+    ? Math.round(career.competition.prices[marketOfModel(model)] * reputationPercent(career.competition.reputation) / 100)
+    : 100;
   return Math.ceil(catalogueCents * (100 + salesBonusPercent(world)) * percent * index / 1_000_000);
 }
 
@@ -613,8 +632,18 @@ function withCareer(world: World, career: CareerState, capitalCents = world.capi
 
 /** Career commands: the specialty, loans, licences and eras. */
 type CareerCommand = Extract<Command, {
-  kind: 'choose-specialty' | 'take-loan' | 'repay-loan' | 'buy-tech' | 'adopt-era' | 'buy-factory' | 'set-subsidiary' | 'set-house-chips';
+  kind: 'choose-specialty' | 'take-loan' | 'repay-loan' | 'buy-tech' | 'adopt-era' | 'buy-factory' | 'set-subsidiary' | 'set-house-chips' |
+    'launch-campaign';
 }>;
+
+/** A campaign needs a career, a market without one running and its price in hand. */
+export function checkCampaign(world: World, market: MarketId, size: CampaignSize): CommandError | null {
+  const career = world.progress.career;
+  if (!career) return 'not-career';
+  if (!MARKET_IDS.includes(market) || !CAMPAIGN_SIZES.includes(size)) return 'invalid-order';
+  if (activeCampaign(career.competition, market, world.tick)) return 'campaign-running';
+  return world.capitalCents < campaignCost(market, size) ? 'insufficient-funds' : null;
+}
 
 /** Settings of a factory abroad chosen by the player. */
 export type SubsidiarySettings = Pick<Subsidiary, 'product' | 'destination' | 'mode' | 'dockId'>;
@@ -700,6 +729,24 @@ export function checkEra(world: World, era: EraId): CommandError | null {
 
 function applyCareer(world: World, command: CareerCommand): CommandResult {
   const career = world.progress.career;
+  if (command.kind === 'launch-campaign') {
+    const error = checkCampaign(world, command.market, command.size);
+    if (error || !career) return { ok: false, reason: error ?? 'not-career' };
+    const cost = campaignCost(command.market, command.size);
+    const { competition } = career;
+    const campaign = { market: command.market, size: command.size, endsTick: world.tick + MARKETING.campaignMonths * CALENDAR.monthTicks };
+    return {
+      ok: true, machine: null,
+      world: withCareer(world, {
+        ...career,
+        competition: {
+          ...competition,
+          campaigns: [...competition.campaigns.filter(running => running.endsTick > world.tick), campaign],
+          marketingSpentCents: competition.marketingSpentCents + cost,
+        },
+      }, world.capitalCents - cost),
+    };
+  }
   if (command.kind === 'set-house-chips') {
     const error = checkHouseChips(world, command.chips);
     if (error || !career) return { ok: false, reason: error ?? 'not-career' };
@@ -805,7 +852,8 @@ export function applyCommand(world: World, command: Command): CommandResult {
     return result.ok ? { ok: true, machine: result.machine, world: withSite(world, result.world) } : result;
   }
   if (command.kind === 'choose-specialty' || command.kind === 'take-loan' || command.kind === 'repay-loan' || command.kind === 'buy-tech' ||
-    command.kind === 'adopt-era' || command.kind === 'buy-factory' || command.kind === 'set-subsidiary' || command.kind === 'set-house-chips') {
+    command.kind === 'adopt-era' || command.kind === 'buy-factory' || command.kind === 'set-subsidiary' || command.kind === 'set-house-chips' ||
+    command.kind === 'launch-campaign') {
     return applyCareer(world, command);
   }
   if (command.kind === 'publish-design') {
@@ -841,7 +889,9 @@ export function applyCommand(world: World, command: Command): CommandResult {
     const offer = saleOffer(command.model, world.design, eraOf(world.progress), chipsOf(world.progress));
     if (!offer) return { ok: false, reason: 'design-required' };
     const terms = { ...offer, unitPriceCents: contractPrice(world, offer.unitPriceCents, command.model) };
-    const sales = { ...world.sales, active: { terms, delivered: 0 } };
+    // A career customer expects the units within a month; reputation follows.
+    const dueTick = world.progress.career ? { dueTick: world.tick + MARKETING.contractTicks } : {};
+    const sales = { ...world.sales, active: { terms, delivered: 0, ...dueTick } };
     return { ok: true, world: { ...world, sales }, machine: null };
   }
 
@@ -1128,12 +1178,12 @@ export function applyCommand(world: World, command: Command): CommandResult {
     const lines = command.kind === 'purchase' ? command.lines : [{ item: command.item, supplier: command.supplier ?? 'express', lots: 1 }];
     const reason = checkPurchase(world, machine.id, lines);
     if (reason) return { ok: false, reason };
-    const cost = purchaseCost(lines, regionalMaterialPercent(world));
+    const cost = purchaseCost(lines, regionalMaterialPercent(world), scarceItems(world));
     let stock = world.stocks[machine.id] ?? {};
     let purchased = world.ledger.purchased;
     const deliveries = [...world.deliveries];
     for (const { item, supplier, lots } of lines) {
-      const lead = SUPPLIERS[supplier].leadTicks;
+      const lead = leadTicksOf(world, supplier);
       if (lead === 0) {
         stock = addItems(stock, item, PURCHASE.lotSize * lots);
         purchased = addItems(purchased, item, PURCHASE.lotSize * lots);

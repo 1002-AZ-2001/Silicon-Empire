@@ -1,5 +1,5 @@
 import {
-  BRAND_COLORS, BRAND_EMBLEMS, COMPETITION, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
+  BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
   publishedDesignSchema,
 } from '@silicon-empire/game-data';
 import {
@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -658,7 +658,9 @@ function migrateV17(value: unknown): z.input<typeof saveV18> | null {
   if (!v17.success) return null;
   const { career, ...progress } = v17.data.world.progress;
   if (!career) return { ...v17.data, version: 18, world: { ...v17.data.world, progress } };
-  const competition = createCompetition(career.startYear, v17.data.world.tick);
+  // Version 18 has no marketing yet: only the market fields of v0.16.0 are kept.
+  const { prices, rivals, sold, lastSold, nextMonth } = createCompetition(career.startYear, v17.data.world.tick);
+  const competition = { prices, rivals, sold, lastSold, nextMonth };
   return {
     ...v17.data,
     version: 18,
@@ -828,7 +830,7 @@ const machinesV22 = z.array(machineV21.extend({ elevated: z.literal(true).option
 
 /** Version 22 (v0.22.0): conveyors on the upper level. */
 const saveV22 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(22),
   ...header,
   world: z.strictObject({
     ...worldV21,
@@ -841,10 +843,50 @@ const saveV22 = z.strictObject({
 function migrateV21(value: unknown): z.input<typeof saveV22> | null {
   const v21 = saveV21.safeParse(value);
   if (!v21.success) return null;
-  return { ...v21.data, version: SAVE_VERSION };
+  return { ...v21.data, version: 22 };
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21];
+const worldV22 = saveV22.shape.world.shape;
+const careerV22 = worldV22.progress.shape.career.unwrap();
+const tickV23 = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const competitionV23 = careerV22.shape.competition.extend({
+  reputation: z.int().min(0).max(MARKETING.reputation.max),
+  campaigns: z.array(z.strictObject({ market: allMarkets, size: z.enum(CAMPAIGN_SIZES), endsTick: tickV23 })).max(MARKET_IDS.length),
+  events: z.array(z.strictObject({
+    kind: z.enum(EVENT_KINDS), tick: tickV23, endsTick: tickV23, item: z.enum(ITEM_TYPES).optional(), market: allMarkets.optional(),
+  })).max(MARKETING.maxEvents),
+  marketingSpentCents: count0,
+  rejectsSeen: count0,
+});
+const activeSaleV22 = worldV22.sales.shape.active.unwrap();
+
+/** Version 23 (v0.23.0): marketing, reputation, events and contract due dates in a career. */
+const saveV23 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV22,
+    progress: worldV22.progress.extend({ career: careerV22.extend({ competition: competitionV23 }).optional() }),
+    sales: worldV22.sales.extend({
+      active: activeSaleV22.extend({ dueTick: tickV23.optional(), late: z.literal(true).optional() }).nullable(),
+    }),
+  }),
+});
+
+/** Careers start at a neutral reputation, without campaign or event; rejects made so far are already counted. */
+function migrateV22(value: unknown): z.input<typeof saveV23> | null {
+  const v22 = saveV22.safeParse(value);
+  if (!v22.success) return null;
+  const { career, ...progress } = v22.data.world.progress;
+  if (!career) return { ...v22.data, version: SAVE_VERSION, world: { ...v22.data.world, progress } };
+  const competition = {
+    ...career.competition, reputation: MARKETING.reputation.start, campaigns: [], events: [], marketingSpentCents: 0,
+    rejectsSeen: v22.data.world.ledger.produced['pc-professional-rejected'] ?? 0,
+  };
+  return { ...v22.data, version: SAVE_VERSION, world: { ...v22.data.world, progress: { ...v22.data.world.progress, career: { ...career, competition } } } };
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -857,7 +899,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV22.safeParse(current);
+  const decoded = saveV23.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

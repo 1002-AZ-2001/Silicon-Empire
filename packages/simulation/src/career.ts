@@ -1,5 +1,6 @@
 import {
   CAREER, ERAS, ERA_IDS, LOANS, REGIONS, marketOfItem, LOAN_IDS, MARKET_PRICES, SPECIALTIES, STAFF, TECHNOLOGIES, TECH_IDS, dateAt, eraIndex, eraOfYear, instalment,
+  reputationPercent,
 } from '@silicon-empire/game-data';
 import type { EraId, HouseChip, ItemType, RegionId, LoanId, Specialty, StartYear, TechId } from '@silicon-empire/game-data';
 import { NO_ABROAD } from './abroad';
@@ -116,9 +117,9 @@ export function monthlyDue(career: CareerState): number {
 }
 
 /** Instalment day: pays every loan or none; after `CAREER.maxMissed` misses in a row, the company is bankrupt. */
-export function advanceCareer(current: CareerState, tick: number, capitalCents: number): { career: CareerState; capitalCents: number } {
+export function advanceCareer(current: CareerState, tick: number, capitalCents: number, rejectsMade?: number): { career: CareerState; capitalCents: number } {
   const dated = advanceEra(current, tick);
-  const competition = advanceCompetition(dated.competition, dated.startYear, tick);
+  const competition = advanceCompetition(dated.competition, dated.startYear, tick, rejectsMade);
   const career = competition === dated.competition ? dated : { ...dated, competition };
   if (tick < career.nextInstalment) return { career, capitalCents };
   const nextInstalment = career.nextInstalment + STAFF.payPeriodTicks;
@@ -136,10 +137,10 @@ export function marketPrice(item: ItemType): number | undefined {
   return MARKET_PRICES[item];
 }
 
-/** Price index of the market an item is sold on, in percent; 100 outside the career markets. */
+/** Price of the market an item is sold on, in percent: its index moved by the company's reputation; 100 outside the career markets. */
 export function marketPercent(career: CareerState | undefined, item: ItemType): number {
   const market = marketOfItem(item);
-  return career && market ? career.competition.prices[market] : 100;
+  return career && market ? Math.round(career.competition.prices[market] * reputationPercent(career.competition.reputation) / 100) : 100;
 }
 
 /** Wholesale price of a unit, raised by the sales bonus and moved by the market index, in percent. */

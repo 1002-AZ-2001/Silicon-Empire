@@ -504,7 +504,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.transfers;
     delete plain.world.transfers;
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(22);
+    expect(SAVE_VERSION).toBe(23);
   });
 });
 
@@ -570,6 +570,7 @@ describe('puces maison dans la sauvegarde', () => {
     const old = v18.world.progress.career;
     old.houseChips = undefined;
     delete old.houseChips;
+    for (const key of ['reputation', 'campaigns', 'events', 'marketingSpentCents', 'rejectsSeen']) delete old.competition[key];
     for (const chip of ['chip-ram', 'chip-cpu', 'chip-gpu']) {
       delete old.competition.prices[chip];
       for (const rival of old.competition.rivals) delete rival.supply[chip];
@@ -627,5 +628,23 @@ describe('étage dans la sauvegarde', () => {
     expect(decodeSave({ ...JSON.parse(JSON.stringify(upstairs)), version: 21 })).toBeNull();
     const v21 = JSON.parse(JSON.stringify({ ...record, version: 21 }));
     expect(decodeSave(v21)).toEqual(record);
+  });
+});
+
+describe('marketing dans la sauvegarde', () => {
+  it('garde campagnes et réputation, rejette une réputation hors bornes et relit une carrière v22', () => {
+    const base = createWorld('career');
+    const career = base.progress.career;
+    if (!career) throw new Error('carrière absente');
+    const funded = { ...base, capitalCents: 2_000_000, progress: { ...base.progress, career: { ...career, specialty: 'passives' as const, technologies: ['passives' as const], borrowedCents: 2_000_000 } } };
+    const world = run(funded, { kind: 'launch-campaign', market: 'bare-pcb', size: 'local' });
+    const saved: SaveRecord = { ...record, world };
+    expect(decodeSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    const forged = JSON.parse(JSON.stringify(saved));
+    forged.world.progress.career.competition.reputation = 140;
+    expect(decodeSave(forged)).toBeNull();
+    const v22 = JSON.parse(JSON.stringify({ ...record, version: 22, world: funded }));
+    for (const key of ['reputation', 'campaigns', 'events', 'marketingSpentCents', 'rejectsSeen']) delete v22.world.progress.career.competition[key];
+    expect(decodeSave(v22)).toEqual({ ...record, world: funded });
   });
 });

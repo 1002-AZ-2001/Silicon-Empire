@@ -1,10 +1,10 @@
-import { FLOOR_TYPES, LOANS, MACHINE_TYPES, PURCHASE, isConveyor, isLineType } from '@silicon-empire/game-data';
+import { FLOOR_TYPES, LOANS, MACHINE_TYPES, PURCHASE, campaignCost, isConveyor, isLineType } from '@silicon-empire/game-data';
 import type {
-  EraId, FloorType, HouseChip, LineType, RegionId, LoanId, MilestoneId, ResearchId, PcDesign, ProductModel, Specialty, SupplierId, TechId,
+  CampaignSize, EraId, FloorType, HouseChip, MarketId, LineType, RegionId, LoanId, MilestoneId, ResearchId, PcDesign, ProductModel, Specialty, SupplierId, TechId,
 } from '@silicon-empire/game-data';
 import {
   FixedStepClock, SITE_COMMAND_KINDS, cableChanges, cableCost, floorCost, lineCost, machineAt, regionalMaterialPercent, repairCost, ownsTile, parcelOf,
-  footprintOf, parcelPrice, payoff, purchaseCost, siteOf, siteView, turnClockwise,
+  footprintOf, parcelPrice, scarceItems, payoff, purchaseCost, siteOf, siteView, turnClockwise,
 } from '@silicon-empire/simulation';
 import { createStore } from 'zustand/vanilla';
 import type { Messages, Translator } from '../i18n';
@@ -328,7 +328,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   function checkout(dock: number) {
     const lines = cartLines(store.getState().cart);
     const lots = lines.reduce((total, line) => total + line.lots, 0);
-    const cost = purchaseCost(lines, regionalMaterialPercent(view()));
+    const cost = purchaseCost(lines, regionalMaterialPercent(view()), scarceItems(view()));
     const result = dispatch({ kind: 'purchase', id: dock, lines });
     store.setState(state => ({
       cart: result.ok ? { ...state.cart, lots: {} } : state.cart,
@@ -358,6 +358,8 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     career({ kind: 'set-subsidiary', region, ...settings }, ({ t }) => t.feedback.subsidiarySet(t.world.regions[region]));
   const setHouseChips = (chips: readonly HouseChip[]) =>
     career({ kind: 'set-house-chips', chips }, ({ t }) => t.feedback.houseChipsSet);
+  const launchCampaign = (market: MarketId, size: CampaignSize) =>
+    career({ kind: 'launch-campaign', market, size }, ({ t, money }) => t.feedback.campaignLaunched(money(campaignCost(market, size))));
   /** Routes a shipping dock of `from` towards a receiving dock of another site, or removes its route. */
   function setRoute(from: Place, id: number, route: Route | null) {
     const result = simulation.dispatch({ kind: 'set-route', from, id, route });
@@ -570,7 +572,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   }
 
   return {
-    store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
+    store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, launchCampaign, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,

@@ -10,6 +10,19 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Marketing et réputation v0.23.0
+
+| Campagne | Hausse de la demande (3 mois) | Prix (part d’un mois du marché) | Exemple : bobines de condensateurs |
+|---|---:|---:|---:|
+| Locale | +10 % | 5 % | 2 100 € |
+| Nationale | +20 % | 12 % | 5 040 € |
+| Internationale | +35 % | 25 % | 10 500 € |
+
+- Repères : les budgets marketing représentaient en moyenne 7,7 % du chiffre d’affaires en 2024 selon l’enquête Gartner auprès des directeurs marketing ([Gartner, mai 2024](https://www.gartner.com/en/newsroom/press-releases/2024-05-13-gartner-cmo-survey-reveals-marketing-budgets-have-dropped-to-seven-point-seven-percent-of-overall-company-revenue-in-2024)). L’élasticité moyenne des ventes à la publicité est d’environ 0,12 à court terme ([Sethuraman, Tellis et Briesch, 2011](https://papers.ssrn.com/abstract=1866002)). Les hausses du jeu sont plus fortes, pour qu’une campagne se voie sur l’indice de prix : c’est un choix de jeu, pas une mesure.
+- Réputation : 85 % du prix à 0, 100 % à 50, 110 % à 100 (par exemple 92 % à 25 et 105 % à 75).
+- Pénurie : +50 % pendant 2 mois. Pendant la crise de 2021, certains prix de composants auraient augmenté d’environ 40 % en un trimestre (estimation de source secondaire, contestée : d’autres analyses parlent de hausses modestes des puces) ; les délais moyens de livraison ont atteint 15 semaines en février 2021 et ceux de Broadcom sont passés de 12,2 à 22,2 semaines en un an, soit presque le double ([Bloomberg, 2021](https://www.bloomberg.com/graphics/2021-semiconductors-chips-shortage/)), d’où la grève qui double les délais.
+- Probabilités par mois : pénurie 6 %, grève 4 %, boom 6 % ; jamais deux événements du même type en même temps.
+
 ## Étage v0.22.0
 
 - Convoyeur à l’étage : double du prix au sol (40 € → 80 €, 120 € → 240 €, 300 € → 600 €), pour les piliers ; même vitesse que le niveau correspondant.
