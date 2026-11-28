@@ -1,5 +1,5 @@
 import {
-  CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, PRODUCTION, ROLE_EFFECTS, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
+  CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, STORAGE_UNITS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, PRODUCTION, ROLE_EFFECTS, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
   UTILITY_UPGRADES, isBelt, isConveyor, isLineType, recipeOf,
   isComponentMachine,
 } from '@silicon-empire/game-data';
@@ -7,7 +7,7 @@ import {
   MERGER_INPUTS, ROUTER_SIDES, batchTicks, filterSlots, checkRoute, chipsOf, eraOf, layoutAt, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
-  buildCost, holdCapacity, regionalMaterialPercent, scarceItems, upgradeUnlocked,
+  buildCost, holdCapacity, solarPercent, regionalMaterialPercent, scarceItems, upgradeUnlocked,
 } from '@silicon-empire/simulation';
 import { useState } from 'react';
 import { useStore } from 'zustand';
@@ -190,7 +190,8 @@ function PowerDetails({ world, machine, controls }: { world: World; machine: Mac
   const { t, money } = useI18n();
   const use = powerUse(machine);
   const source = POWER_SOURCES[machine.type];
-  if (!use && !source) return null;
+  const storage = STORAGE_UNITS[machine.type];
+  if (!use && !source && !storage) return null;
   if (!world.utilities.enabled) return <p className="placement-status">{t.power.legacy}</p>;
   const { networks, machineNetwork } = powerOf(world);
   const index = machineNetwork.get(machine.id);
@@ -201,10 +202,18 @@ function PowerDetails({ world, machine, controls }: { world: World; machine: Mac
       <h4 className="inspector-subtitle">{t.power.title}</h4>
       <dl className="machine-stats">
         {use > 0 && <div><dt>{t.power.consumption}</dt><dd>{t.power.use(use)}</dd></div>}
-        {source && <div><dt>{t.power.supply}</dt><dd>{t.power.use(source.supplyKw)}</dd></div>}
+        {source && <div><dt>{machine.type === 'solar-panel' ? t.power.peak : t.power.supply}</dt><dd>{t.power.use(source.supplyKw)}</dd></div>}
+        {machine.type === 'solar-panel' && source && (
+          <div><dt>{t.power.solarNow}</dt><dd>{t.power.use(Math.floor(source.supplyKw * solarPercent(world.tick) / 100))}</dd></div>
+        )}
+        {storage && (
+          <div><dt>{t.power.charge}</dt><dd>{t.power.kwh(Math.floor((world.energy.charges[machine.id] ?? 0) / 1000), storage.capacityKwh)}</dd></div>
+        )}
         {network && <div><dt>{t.power.networkLabel}</dt><dd>{t.power.network(network.demandKw, network.supplyKw)}</dd></div>}
       </dl>
       {!network && <p className="order-hint text-error">{t.power.unconnected}</p>}
+      {storage?.cutOnly && <p className="order-hint">{t.power.upsHint}</p>}
+      {world.energy.trippedUntil > world.tick && <p className="order-hint text-error">{t.power.tripped}</p>}
       {network && use > 0 && network.ratio < 1 && <p className="order-hint text-error">{t.power.ratio(Math.floor(network.ratio * 100))}</p>}
       {source && world.utilities.cut && source.billPerKwCents > 0 && <p className="order-hint text-error">{t.power.cut}</p>}
       {source && <p className="placement-status">{t.power.bill(money(monthlyPowerBill(world)))}</p>}

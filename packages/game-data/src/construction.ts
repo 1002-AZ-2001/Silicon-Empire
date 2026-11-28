@@ -45,6 +45,7 @@ export const MACHINE_TYPES = [
   'grid-connection', 'generator', 'workstation', 'plant',
   'ram-fab', 'cpu-fab', 'gpu-fab',
   'tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down',
+  'solar-panel', 'battery', 'ups',
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
@@ -300,6 +301,10 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
   },
   'grid-connection': { width: 2, height: 1, costCents: 500_000, capacity: 0, ports: [] },
   generator: { width: 2, height: 2, costCents: 800_000, capacity: 0, ports: [] },
+  /** Energy v0.25.0: solar panels, a battery bank and a UPS that only steps in during a grid cut. */
+  'solar-panel': { width: 2, height: 2, costCents: 1_200_000, capacity: 0, ports: [] },
+  battery: { width: 1, height: 2, costCents: 1_000_000, capacity: 0, ports: [] },
+  ups: { width: 1, height: 1, costCents: 300_000, capacity: 0, ports: [] },
   /** Office computer: equips one office employee when it stands in an office. */
   workstation: { width: 1, height: 1, costCents: 150_000, capacity: 0, ports: [] },
   /** Semiconductor fabs: wafers and substrates in, chips out. */

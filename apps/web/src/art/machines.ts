@@ -33,6 +33,9 @@ import tunnelEntrance from './tunnel-entrance.png';
 import tunnelExit from './tunnel-exit.png';
 import rampUp from './ramp-up.png';
 import rampDown from './ramp-down.png';
+import solarPanel from './solar-panel.png';
+import battery from './battery.png';
+import ups from './ups.png';
 import type { ConveyorType, MachineType } from '@silicon-empire/game-data';
 
 export const MACHINE_ART: Record<MachineType, string> = {
@@ -42,7 +45,7 @@ export const MACHINE_ART: Record<MachineType, string> = {
   'capacitor-press': capacitorPress, 'pcb-etcher': pcbEtcher, 'coil-winder': coilWinder, 'smt-line': smtLine,
   'grid-connection': gridConnection, generator, workstation, plant,
   'ram-fab': ramFab, 'cpu-fab': cpuFab, 'gpu-fab': gpuFab, 'tunnel-entrance': tunnelEntrance, 'tunnel-exit': tunnelExit,
-  'ramp-up': rampUp, 'ramp-down': rampDown,
+  'ramp-up': rampUp, 'ramp-down': rampDown, 'solar-panel': solarPanel, battery, ups,
 };
 export { default as CABLE_ART } from './cable.png';
 import conveyorBelt from './conveyor-belt.png';

@@ -161,6 +161,8 @@ export interface World {
   readonly utilities: Utilities;
   /** Tiles with a cable, in ascending order. Cables lie under buildings and conveyors. */
   readonly cables: readonly number[];
+  /** Battery charges and breaker of this layout. */
+  readonly energy: EnergyState;
   /** Wear of production machines by machine id. New machines are absent. */
   readonly wear: Readonly<Record<string, number>>;
   /** Brand colour and emblem. */
@@ -257,6 +259,17 @@ export const EMPTY_LEDGER: Ledger = {
 /** A new workshop. Sandbox mode unlocks everything; progression mode starts at tier 0. */
 export type GameMode = 'sandbox' | 'progression' | 'career';
 
+/** Energy stored in each battery or UPS of a layout, in Wh, and its breaker. */
+export interface EnergyState {
+  readonly charges: Readonly<Record<string, number>>;
+  /** Ticks in a row above the breaker limit. */
+  readonly overloadTicks: number;
+  /** While the tick is below this, the breaker is open and nothing on the layout gets power. */
+  readonly trippedUntil: number;
+}
+
+export const NO_ENERGY: EnergyState = { charges: {}, overloadTicks: 0, trippedUntil: 0 };
+
 export interface Utilities {
   /** Machines need power and wear out. */
   readonly enabled: boolean;
@@ -296,6 +309,7 @@ export function createWorld(
     parcels: [...LAND.initialParcels],
     utilities: { enabled: utilities, cut: false, nextBill: POWER.billPeriodTicks, spentCents: 0 },
     cables: [],
+    energy: NO_ENERGY,
     wear: {},
     company: DEFAULT_COMPANY,
     ledger: EMPTY_LEDGER,

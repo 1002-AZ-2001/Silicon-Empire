@@ -16,7 +16,7 @@ import { advanceCareer, erasBehind, localWholesalePrice, marketPercent, marketPr
 import { clampReputation, recordSale } from './competition';
 import { managerMorale, researchBoost, restockItem, salesBonusPercent, technicianRepairs } from './company';
 import { advanceStaff, assignBaseOperators, operatorOf, staffRequired } from './staff';
-import { advanceUtilities, brokenDown, monthlyPowerBill, powerRatio, productionTicks } from './power';
+import { advanceEnergy, advanceUtilities, brokenDown, monthlyPowerBill, powerRatio, productionTicks } from './power';
 import { regionalMaterialPercent, regionalPayroll, siteView, withSite } from './sites';
 import { placeOf, transferCost, transferTicks } from './transfers';
 import { plantMorale, poolSizeOf, rejectionFor, staffRested } from './rooms';
@@ -771,6 +771,7 @@ function stepLayout(world: World, company: boolean): World {
 
   return {
     ...world, tick, capitalCents, belts, stocks, routers, production, progress, sales, deliveries, research, staff, ledger, nextItemId,
+    energy: advanceEnergy(world),
     wear, utilities, transfers,
   };
 }

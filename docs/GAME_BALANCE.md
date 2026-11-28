@@ -10,6 +10,19 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Énergie v0.25.0
+
+| Bâtiment | Prix | Capacité |
+|---|---:|---|
+| Panneau solaire (2 × 2) | 12 000 € | 40 kW de crête, 11 % en moyenne sur l’année |
+| Batterie (1 × 2) | 10 000 € | 400 kWh, 80 kW |
+| Onduleur | 3 000 € | 60 kWh, 60 kW, seulement pendant une coupure |
+
+- Un jour de jeu dure 200 ticks (10 s) : un tick vaut 0,12 heure. Le soleil brille de 6 h à 18 h, en demi-sinusoïde ; la saison va de 25 % (décembre) à 100 % (juin) ; la météo garde 55 %. Résultat calculé : facteur de charge annuel moyen de 10,9 %, et rapport juin/décembre de 4,0.
+- Repères : facteur de charge du solaire en 2023 de 8,5 % en Allemagne et 10,1 % au Royaume-Uni (Statistical Review of World Energy de l’Energy Institute, cité par [New Energy World](https://knowledge.energyinst.org/new-energy-world/article?id=139505)). Une simulation PVGIS d’une installation de 4 kWc en Allemagne donne environ 4,3 fois plus en juin qu’en décembre ([PVGIS](https://www.planeo.de/media/mediamanagment/default/pvgis-5-gridconnectedpv-50.548-9.694-undefined-crystsi-4kwp-10-38-opt-deg-0-opt-deg.pdf)) ; le rapport dépend fortement de l’inclinaison, d’environ 2,5 à 10 ([rechneronline](https://rechneronline.de/photovoltaics/compare-months.php)).
+- La batterie coûte 25 € par kWh dans le jeu, bien moins que les packs lithium-ion réels (115 $ par kWh en moyenne en 2024 selon [BloombergNEF](https://about.bnef.com/insights/clean-energy/lithium-ion-battery-pack-prices-see-largest-drop-since-2017-falling-to-115-per-kilowatt-hour-bloombergnef/)), pour rester abordable avec le capital du jeu : c’est un choix d’équilibrage.
+- Disjoncteur : au-delà de 120 % pendant 3 s, coupure de 10 s.
+
 ## Améliorations v0.24.0
 
 | Bâtiment | Mk2 | Mk3 | Effet |
