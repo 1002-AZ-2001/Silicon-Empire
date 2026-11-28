@@ -1,7 +1,7 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  ABROAD, CALENDAR, CAMPAIGN_SIZES, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
+  ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ResearchId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
@@ -238,7 +238,19 @@ interface LayoutIds {
  * Checks one layout, the home workshop or a site: land, floors, cables, buildings, stocks, belts,
  * routers and production. Returns the units it holds and the capital its buildings and land took.
  */
+/** Charges only on batteries and UPS, within their capacity; breaker counters in range. */
+function checkEnergy(world: World): boolean {
+  const { charges, overloadTicks, trippedUntil } = world.energy;
+  if (!Number.isInteger(overloadTicks) || overloadTicks < 0 || overloadTicks >= ENERGY.breaker.tripTicks ||
+    !Number.isSafeInteger(trippedUntil) || trippedUntil < 0 || trippedUntil > world.tick + ENERGY.breaker.resetTicks) return false;
+  return Object.entries(charges).every(([id, wh]) => {
+    const unit = STORAGE_UNITS[world.machines.find(machine => String(machine.id) === id)?.type ?? 'storage'];
+    return unit !== undefined && Number.isInteger(wh) && wh > 0 && wh <= unit.capacityKwh * 1000;
+  });
+}
+
 function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCents: number } | null {
+  if (!checkEnergy(world)) return null;
   if (world.parcels.some((parcel, index) => !Number.isInteger(parcel) || parcel < 0 ||
     parcel >= LAND.gridColumns * LAND.gridRows || (index > 0 && parcel <= (world.parcels[index - 1] as number))) ||
     !landConnected(world) || (world.parcels.length > LAND.initialParcels.length && !landUnlocked(world.progress))) return null;

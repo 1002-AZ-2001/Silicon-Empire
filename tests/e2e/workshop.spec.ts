@@ -1197,6 +1197,15 @@ test('trie la construction par onglets, cherche à la boutique, alimente une mac
   await expect(page.getByText('Machine améliorée en Mk3.')).toBeVisible();
   await expect(inspector(page)).toContainText('20 / 150 kW');
 
+  // The energy panel lists the network, its demand and sources.
+  await page.getByRole('navigation', { name: 'Panneaux' }).getByRole('button', { name: 'Énergie' }).click();
+  const energy = page.getByRole('dialog', { name: 'Énergie' });
+  const network = energy.getByRole('row', { name: 'Réseau 1' });
+  await expect(network).toContainText('20\u2009kW');
+  await expect(network).toContainText('150\u2009kW');
+  await expect(network).toContainText('100\u2009%');
+  await energy.getByRole('button', { name: 'Fermer' }).click();
+
   await page.getByRole('button', { name: 'Boutique', exact: true }).click();
   const shop = page.getByRole('dialog', { name: 'Boutique de composants' });
   await shop.getByLabel('Rechercher').fill('ceramique');

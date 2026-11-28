@@ -45,7 +45,7 @@ describe('électricité', () => {
     const before = world.capitalCents;
     world = run(world, { kind: 'lay-cable', tiles: row(12, 10, 20) });
     expect(world.capitalCents).toBe(before - 11 * POWER.cableCostCents);
-    expect(powerOf(world).networks).toEqual([{ supplyKw: 150, demandKw: 10, ratio: 1, gridDemandKw: 10, generators: 0 }]);
+    expect(powerOf(world).networks).toMatchObject([{ supplyKw: 150, demandKw: 10, ratio: 1, gridDemandKw: 10, generators: 0, solarKw: 0, storedKwh: 0 }]);
     expect(step(world).production[1]?.batch?.remaining).toBe(RECIPES.assembler.ticks - 0);
     expect(checkIntegrity(world)).toBe(true);
   });

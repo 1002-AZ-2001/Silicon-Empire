@@ -21,7 +21,28 @@ export interface PowerSource {
 export const POWER_SOURCES: Readonly<Partial<Record<MachineType, PowerSource>>> = {
   'grid-connection': { supplyKw: 150, billPerKwCents: 1_200, monthlyCents: 0 },
   generator: { supplyKw: 60, billPerKwCents: 0, monthlyCents: 40_000 },
+  // Peak output; the sun sets how much of it arrives (ENERGY).
+  'solar-panel': { supplyKw: 40, billPerKwCents: 0, monthlyCents: 0 },
 };
+
+/** Energy storage: what it holds and how fast it gives it back. A UPS only discharges while the grid is cut. */
+export const STORAGE_UNITS: Readonly<Partial<Record<MachineType, { readonly capacityKwh: number; readonly powerKw: number; readonly cutOnly: boolean }>>> = {
+  battery: { capacityKwh: 400, powerKw: 80, cutOnly: false },
+  ups: { capacityKwh: 60, powerKw: 60, cutOnly: true },
+};
+
+/**
+ * Day, seasons and breaker. A game day lasts `dayTicks` (30 days a game month): the sun shines in its
+ * middle half, strongest at noon. Summer gives the full peak, winter `winterPercent` of it, and weather
+ * keeps `weatherPercent` on average. A network drawing more than `overloadPercent` of what it can supply
+ * for `tripTicks` in a row trips: everything on it stops for `resetTicks`.
+ */
+export const ENERGY = {
+  dayTicks: TIME.ticksPerSecond * 10,
+  winterPercent: 25,
+  weatherPercent: 55,
+  breaker: { overloadPercent: 120, tripTicks: TIME.ticksPerSecond * 3, resetTicks: TIME.ticksPerSecond * 10 },
+} as const;
 
 export const POWER = {
   /** Price of one tile of cable. Cables lie under buildings and conveyors. */

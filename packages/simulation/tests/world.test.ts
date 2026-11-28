@@ -29,6 +29,7 @@ describe('construction', () => {
       parcels: [0, 1, 4, 5],
       utilities: { enabled: false, cut: false, nextBill: 6000, spentCents: 0 },
       cables: [],
+      energy: { charges: {}, overloadTicks: 0, trippedUntil: 0 },
       wear: {},
       company: { color: 'lime', emblem: 'chip' },
       ledger: {

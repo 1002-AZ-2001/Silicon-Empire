@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 
-export const SAVE_VERSION = 24;
+export const SAVE_VERSION = 25;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -360,6 +360,7 @@ function migrateV9(value: unknown): unknown {
     ...v9.data.world, staff: createStaff(v9.data.world.tick), floors: {}, parcels: [...LAND.initialParcels],
     utilities: { enabled: false, cut: false, nextBill: 1, spentCents: 0 }, cables: [], wear: {}, company: DEFAULT_COMPANY, sites: [],
     transfers: { list: [], nextId: 1, spentCents: 0 },
+    energy: { charges: {}, overloadTicks: 0, trippedUntil: 0 },
   });
   // Roles arrive with v15: the v10 record keeps employees without one.
   const employees = staff.employees.map(employee => ({
@@ -896,7 +897,7 @@ const machinesV24 = z.array(machineV23.omit({ filter: true }).extend({
 
 /** Version 24 (v0.24.0): several splitter filters, merger priority and headquarters reward bonus. */
 const saveV24 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(24),
   ...header,
   world: z.strictObject({
     ...worldV23,
@@ -916,12 +917,39 @@ function migrateV23(value: unknown): z.input<typeof saveV24> | null {
   });
   const { world } = v23.data;
   return {
-    ...v23.data, version: SAVE_VERSION,
+    ...v23.data, version: 24,
     world: { ...world, machines: machines(world.machines), sites: world.sites.map(site => ({ ...site, machines: machines(site.machines) })) },
   };
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23];
+const worldV24 = saveV24.shape.world.shape;
+const energyV25 = z.strictObject({
+  charges: z.record(machineId, z.int().positive().max(Number.MAX_SAFE_INTEGER)),
+  overloadTicks: z.int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  trippedUntil: z.int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+});
+
+/** Version 25 (v0.25.0): battery charges and breaker of each layout. */
+const saveV25 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV24,
+    energy: energyV25,
+    sites: z.array(worldV24.sites.element.extend({ energy: energyV25 })).max(REGION_IDS.length),
+  }),
+});
+
+/** Batteries came with v0.25.0: every layout starts empty, breaker closed. */
+function migrateV24(value: unknown): z.input<typeof saveV25> | null {
+  const v24 = saveV24.safeParse(value);
+  if (!v24.success) return null;
+  const empty = { charges: {}, overloadTicks: 0, trippedUntil: 0 };
+  const { world } = v24.data;
+  return { ...v24.data, version: SAVE_VERSION, world: { ...world, energy: empty, sites: world.sites.map(site => ({ ...site, energy: empty })) } };
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -934,7 +962,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV24.safeParse(current);
+  const decoded = saveV25.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

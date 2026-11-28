@@ -30,7 +30,7 @@ const MACHINE_CATEGORIES: Record<ToolCategory, readonly MachineType[]> = {
     'capacitor-press', 'pcb-etcher', 'coil-winder', 'smt-line', 'ram-fab', 'cpu-fab', 'gpu-fab', 'assembler', 'tester', 'packager', 'lab',
     'headquarters',
   ],
-  energy: ['grid-connection', 'generator'],
+  energy: ['grid-connection', 'generator', 'solar-panel', 'battery', 'ups'],
   rooms: ['wall', 'door', 'sofa', 'coffee', 'desk', 'workstation', 'air-filter', 'plant'],
 };
 

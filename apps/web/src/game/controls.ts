@@ -100,6 +100,7 @@ interface WorkshopUi {
   eraOpen: boolean;
   worldOpen: boolean;
   competitionOpen: boolean;
+  energyOpen: boolean;
   /** Site abroad shown on the map; null for the home workshop. */
   site: RegionId | null;
   cart: Cart;
@@ -157,6 +158,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     eraOpen: false,
     worldOpen: false,
     competitionOpen: false,
+    energyOpen: false,
     site: null,
     cart: EMPTY_CART,
   }));

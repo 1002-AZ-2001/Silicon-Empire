@@ -1126,3 +1126,12 @@ kbd {
 .stat-spent { color: var(--muted); }
 .stat-good { color: var(--lime); }
 .stat-bad { color: var(--danger); }
+
+/* Energy panel: last minute of supply and demand. */
+.energy-chart { width: 100%; height: 90px; background: #121c19; border-radius: 4px; }
+.energy-chart polyline { fill: none; stroke-width: 1.6; }
+.energy-supply { stroke: var(--lime); }
+.energy-demand { stroke: var(--danger); }
+.energy-key { display: inline-block; width: 10px; height: 3px; vertical-align: middle; }
+.energy-supply-key { background: var(--lime); }
+.energy-demand-key { background: var(--danger); }

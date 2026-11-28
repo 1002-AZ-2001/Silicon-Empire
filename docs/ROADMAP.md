@@ -81,7 +81,7 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.24.0** relie directement les machines aux répartiteurs et fusionneurs, étend les améliorations Mk2/Mk3 (stockage, entrepôt, routeurs, laboratoire, Direction) et ajoute des statistiques dans la barre du haut.
 
-**v0.25.0** (prévue) : énergie avancée (solaire, batteries, onduleurs, vue du réseau, surcharge).
+**v0.25.0** ajoute l’énergie avancée : panneaux solaires (jour, nuit et saisons), batteries, onduleurs, disjoncteur et panneau Énergie.
 
 **v0.23.0** ajoute en carrière le marketing (campagnes par marché), la réputation (contrats à l’heure, rebuts) qui module les prix, et des événements (pénurie, grève des fournisseurs, boom de la demande).
 

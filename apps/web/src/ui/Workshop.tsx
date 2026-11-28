@@ -22,6 +22,7 @@ import { SalesPanel } from './SalesPanel';
 import { WorldPanel } from './WorldPanel';
 import { CompetitionPanel, eventText, newsText } from './CompetitionPanel';
 import { StatsBar } from './StatsBar';
+import { EnergyPanel } from './EnergyPanel';
 import { Dialog, Icon, gameTime } from './shared';
 import { useWorld } from './use-world';
 import type { World } from '@silicon-empire/simulation';
@@ -54,6 +55,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
   const eraOpen = useStore(controls.store, state => state.eraOpen);
   const worldOpen = useStore(controls.store, state => state.worldOpen);
   const competitionOpen = useStore(controls.store, state => state.competitionOpen);
+  const energyOpen = useStore(controls.store, state => state.energyOpen);
   const [tutorialHidden, setTutorialHidden] = useTutorialHidden(session.id);
   const career = world.progress.career;
   // The map, the inspector, the construction bar and the shop work on the site shown.
@@ -321,6 +323,9 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
           </label>
         )}
         <nav className="workshop-panels" aria-label={t.workshop.panels}>
+        {world.utilities.enabled && (
+          <button type="button" className="button" onClick={() => controls.store.setState({ energyOpen: true })}>{t.energy.title}</button>
+        )}
         {career && (
           <>
             <button type="button" className={`button${highlight('bank')}`} onClick={() => controls.store.setState({ bankOpen: true })}>
@@ -398,6 +403,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
       {career && bankOpen && (
         <BankPanel world={world} career={career} controls={controls} onClose={() => controls.store.setState({ bankOpen: false })} />
       )}
+      {energyOpen && <EnergyPanel world={view} controls={controls} onClose={() => controls.store.setState({ energyOpen: false })} />}
       {career && competitionOpen && <CompetitionPanel career={career} world={world} controls={controls} onClose={() => controls.store.setState({ competitionOpen: false })} />}
       {career && worldOpen && (
         <WorldPanel world={world} career={career} controls={controls} onClose={() => controls.store.setState({ worldOpen: false })} />

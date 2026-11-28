@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.0 — Énergie avancée
+
+- **Panneaux solaires** (12 000 €, 2 × 2, 40 kW de crête) : un jour de jeu dure 10 secondes ; le soleil brille au milieu de la journée, culmine à midi, et les panneaux donnent environ quatre fois plus en juin qu’en décembre. Sur une année, ils rendent en moyenne 11 % de leur crête. Gratuits à l’usage.
+- **Batteries** (10 000 €, 1 × 2, 400 kWh, 80 kW) : elles stockent le surplus d’un réseau et le rendent quand les sources ne suffisent plus (nuit, pic, coupure). **Onduleurs** (3 000 €, 60 kWh, 60 kW) : ils se rechargent de la même façon mais ne se déchargent que pendant une coupure du réseau, pour que les machines ne s’arrêtent pas.
+- **Disjoncteur** : un réseau qui demande plus de 120 % de ce qu’il peut fournir (sources et batteries) pendant trois secondes fait sauter le disjoncteur ; tout le terrain reste sans courant dix secondes. En dessous, les machines ralentissent comme avant. Les ateliers existants très surchargés peuvent désormais disjoncter.
+- **Panneau Énergie** (bouton dans la barre des panneaux) : chaque réseau avec sa consommation, ses sources, la part solaire, la charge des batteries et le taux de couverture, un graphique de la dernière minute et un bouton pour sélectionner une de ses machines. L’inspecteur montre la production actuelle d’un panneau et la charge d’une batterie.
+- Le raccordement au réseau ne facture que ce que les sources gratuites (groupe, soleil, batteries) ne couvrent pas.
+- La sauvegarde v25 enregistre la charge des batteries et l’état du disjoncteur de chaque terrain.
+
 ## 0.24.0 — Routeurs collés, améliorations et statistiques
 
 - **Répartiteurs et fusionneurs collés aux machines** : le port de sortie d’une machine, d’un quai ou d’un stockage alimente directement un répartiteur (par l’arrière) ou un fusionneur (par l’arrière ou un côté) posé contre lui, sans convoyeur. L’inspecteur du routeur indique l’entrée raccordée.

@@ -65,6 +65,13 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Énergie avancée (v0.25.0)
+
+- Données : `solar-panel` (source de crête), `STORAGE_UNITS` (batterie, onduleur `cutOnly`), `ENERGY` (durée du jour, hiver, météo, disjoncteur).
+- `power.ts` : `topologyOf` (réseaux de câbles, mis en cache sur machines, câbles et coupure) puis `powerOf` calcule l’équilibre de l’instant (`solarPercent(tick)`, décharge des batteries, disjoncteur ouvert = ratio 0) avec un cache par tick et par état d’énergie. `advanceEnergy` (appelé en fin de `stepLayout`) charge les batteries avec le surplus, retire ce qu’elles ont donné (`HOURS_PER_TICK` = 0,12 h) et fait avancer le disjoncteur.
+- `world.energy` (`charges` en Wh par batterie, `overloadTicks`, `trippedUntil`) est une clé de terrain (`SITE_LAYOUT_KEYS`). L’intégrité vérifie les charges et les compteurs. Format v25 ; `migrateV24` donne un état vide à chaque terrain.
+- Interface : `EnergyPanel` (réseaux, graphique de la dernière minute échantillonné côté client), lignes d’énergie dans l’inspecteur.
+
 ## Routeurs collés, améliorations et statistiques (v0.24.0)
 
 - Liaisons : une sortie de machine peut viser un routeur (`outputs[].router`) ; l’émission place l’unité dans le routeur s’il est vide. `RouterLinks.fed` indique les entrées alimentées par un convoyeur ou une machine.
