@@ -75,6 +75,10 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.19.0** termine les usines constructibles : routes et transferts entre sites par bateau ou avion, salaires et électricité régionaux, personnel sur les sites.
 
+**v0.20.0** améliore l’édition : démolition de plusieurs équipements par glisser, outil Déplacer (gratuit, avec le contenu) et convoyeurs redessinés et animés.
+
+**v0.21.0** (prévue) : convoyeurs plus souples (raccordement automatique sur une ligne existante, ponts et tunnels, tapis surélevés) et quais de réception et d’expédition améliorables en Mk2 et Mk3 (plus de ports et plus de capacité).
+
 Ordre retenu ensuite, une version par étape : carte du monde avec usines et transport, puces (semi-conducteurs) et chaîne complète jusqu’aux ordinateurs en carrière, une carte du monde pour ouvrir des usines dans d’autres pays, conception de composants maison (CPU, GPU, RAM, carte mère), concurrents simulés sur le marché. L’électricité, la maintenance et le confort de construction suivront.
 
 La version 0.2.0 publie la tranche 1 avec l’application de bureau (Windows, Debian, Arch, AppImage) et ses mises à jour. La version 0.2.1 publie la tranche 2.

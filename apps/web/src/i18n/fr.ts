@@ -187,6 +187,9 @@ export const fr = {
     unitsLost: (count: number) => count > 1
       ? `${count} composants présents seront mis au rebut.`
       : '1 composant présent sera mis au rebut.',
+    demolishManyTitle: (count: number) => `Démolir ${count} équipements\u2009?`,
+    demolishManyBody: (count: number, refund: string) =>
+      `Les ${count} équipements sélectionnés seront retirés. Le remboursement total de ${refund} sera crédité.`,
     confirmDemolition: 'Confirmer la démolition',
     leaveTitle: 'Revenir au menu\u2009?',
     leaveBody: 'Enregistrez l’atelier pour reprendre la partie depuis cet état.',
@@ -221,6 +224,7 @@ export const fr = {
     title: 'Construction',
     tools: 'Outils de construction',
     inspect: 'Inspecter',
+    move: 'Déplacer',
     demolish: 'Démolir',
     pan: 'ou glisser au clic droit',
     zoom: 'Molette pour zoomer',
@@ -335,6 +339,10 @@ export const fr = {
     delivered: (count: number, item: string) => `${count} × ${item} livrés au quai.`,
     rotated: 'Équipement pivoté.',
     demolished: 'Équipement démoli. Remboursement crédité.',
+    demolishedMany: (count: number) => `${count} équipements démolis. Remboursement crédité.`,
+    nothingSelected: 'Aucun équipement dans la zone.',
+    picked: 'Choisissez la destination. R pivote, Échap annule.',
+    moved: 'Équipement déplacé avec son contenu.',
     milestoneDone: (name: string, reward: string) => `Jalon terminé\u2009: ${name}. ${reward} crédités.`,
     researchDone: (name: string) => `Recherche terminée\u2009: ${name}.`,
     purchased: (lots: number, price: string) => `Commande passée\u2009: ${lots} lot${lots > 1 ? 's' : ''} pour ${price}.`,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0 — Édition de l’usine
+
+- **Démolition en zone** : avec l’outil Démolir, maintenir le clic gauche et glisser trace un rectangle. Tous les équipements qu’il touche sont démolis en une seule confirmation, qui indique leur nombre, le remboursement total et les unités perdues. Un clic simple démolit toujours un seul équipement. La démolition est refusée en bloc si l’un d’eux ne peut pas l’être (quai qui attend une livraison).
+- **Outil Déplacer** (touche **M**) : un clic prend un équipement, **R** le fait pivoter, un second clic le pose. Le déplacement est gratuit et garde le stock, le niveau, les réglages, l’opérateur et la route. Il est refusé pendant un lot en cours, pour un quai qui attend une livraison, ou si la destination est occupée ou hors du terrain. **Échap** repose l’outil sans rien changer.
+- **Nouveaux convoyeurs** : rails en acier biseauté et boulonné, bande en caoutchouc à lattes, flèches imprimées. Les tapis défilent à leur vitesse réelle (deux fois plus vite pour le rapide, quatre fois pour l’express) et s’arrêtent en pause ; les virages ont des lattes rayonnantes.
+- Correction : la fenêtre de démolition ne s’ouvrait pas sur un site à l’étranger (elle cherchait l’équipement dans l’atelier) ; elle utilise maintenant le terrain affiché.
+- Prochaine version : convoyeurs plus souples (raccordement automatique, ponts et tunnels, tapis surélevés) et quais améliorables (plus de ports et de capacité).
+
 ## 0.19.0 — Usines constructibles (deuxième volet)
 
 - **Routes entre sites** : dans l’inspecteur, un quai d’expédition peut être relié à un quai de réception d’un autre site (atelier ou usine à l’étranger), par bateau ou par avion. Il rassemble alors jusqu’à 40 unités et les envoie une fois par jour, fret payé au départ.

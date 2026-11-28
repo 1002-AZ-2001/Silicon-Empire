@@ -4,13 +4,13 @@ import type {
 } from '@silicon-empire/game-data';
 import {
   FixedStepClock, SITE_COMMAND_KINDS, cableChanges, cableCost, floorCost, lineCost, machineAt, regionalMaterialPercent, repairCost, ownsTile, parcelOf,
-  parcelPrice, payoff, purchaseCost, siteOf, siteView, turnClockwise,
+  footprintOf, parcelPrice, payoff, purchaseCost, siteOf, siteView, turnClockwise,
 } from '@silicon-empire/simulation';
 import { createStore } from 'zustand/vanilla';
 import type { Messages, Translator } from '../i18n';
 import type { ItemType, MachineType } from '@silicon-empire/game-data';
 import type {
-  Command, Company, LineTile, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
+  Command, Company, LineTile, Machine, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
 } from '@silicon-empire/simulation';
 
 /** Shop cart: lots per component, all from one supplier. Kept while the shop is closed. */
@@ -34,7 +34,7 @@ export const FLOOR_TOOLS: readonly FloorTool[] = FLOOR_TYPES.map(floor => `floor
 /** Cables are drawn like floors: `cable` lays them, `uncable` removes them. */
 export type CableTool = 'cable' | 'uncable';
 
-export type Tool = 'inspect' | MachineType | 'demolish' | FloorTool | CableTool;
+export type Tool = 'inspect' | MachineType | 'demolish' | 'move' | FloorTool | CableTool;
 
 export function floorOf(tool: Tool): FloorType | null {
   return tool.startsWith('floor:') ? tool.slice('floor:'.length) as FloorType : null;
@@ -43,6 +43,15 @@ export function floorOf(tool: Tool): FloorType | null {
 /** Tools drawn by dragging: conveyors, walls and floors. */
 export function isCableTool(tool: Tool): tool is CableTool {
   return tool === 'cable' || tool === 'uncable';
+}
+
+/** Buildings with at least one tile in the rectangle between two corners. */
+export function machinesIn(world: World, from: Tile, to: Tile): Machine[] {
+  const area = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(from.x - to.x) + 1, height: Math.abs(from.y - to.y) + 1 };
+  return world.machines.filter(machine => {
+    const { x, y, width, height } = footprintOf(machine);
+    return x < area.x + area.width && area.x < x + width && y < area.y + area.height && area.y < y + height;
+  });
 }
 
 export function isDrawTool(tool: Tool): boolean {
@@ -62,7 +71,12 @@ interface WorkshopUi {
   selectedId: number | null;
   /** Parcel not owned yet, picked on the map to see its price. */
   selectedParcel: number | null;
-  demolitionId: number | null;
+  /** Buildings waiting for the demolition to be confirmed. */
+  demolition: readonly number[];
+  /** Rectangle being dragged with the demolition tool. */
+  area: { readonly from: Tile; readonly to: Tile } | null;
+  /** Building picked with the move tool, and the orientation it will have. */
+  moving: { readonly id: number; readonly rotation: Rotation } | null;
   feedback: Feedback | null;
   zoom: number;
   speed: Speed;
@@ -117,7 +131,9 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     hover: null,
     selectedId: null,
     selectedParcel: null,
-    demolitionId: null,
+    demolition: [],
+    area: null,
+    moving: null,
     feedback: null,
     zoom: 1,
     speed: initialSpeed,
@@ -343,7 +359,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   }
   /** Shows a site abroad on the map, or the home workshop. */
   function selectSite(site: RegionId | null) {
-    store.setState({ site, selectedId: null, selectedParcel: null, demolitionId: null, line: null, tool: 'inspect' });
+    store.setState({ site, selectedId: null, selectedParcel: null, demolition: [], area: null, moving: null, line: null, tool: 'inspect' });
   }
   const adoptEra = (era: EraId) =>
     career({ kind: 'adopt-era', era }, ({ t }) => t.feedback.eraAdopted(t.eras.names[era]));
@@ -429,7 +445,28 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
       selectedId: null,
       feedback: null,
       line: null,
+      area: null,
+      moving: null,
     });
+  }
+
+  function startArea(tile: Tile) {
+    store.setState({ area: { from: tile, to: tile } });
+  }
+
+  function extendArea(tile: Tile) {
+    const { area } = store.getState();
+    if (area && (area.to.x !== tile.x || area.to.y !== tile.y)) store.setState({ area: { ...area, to: tile } });
+  }
+
+  /** Ends a demolition drag: the buildings it touches await confirmation. False when it covered one tile only. */
+  function finishArea(): boolean {
+    const { area } = store.getState();
+    store.setState({ area: null });
+    if (!area || (area.from.x === area.to.x && area.from.y === area.to.y)) return false;
+    const ids = machinesIn(view(), area.from, area.to).map(machine => machine.id);
+    store.setState({ demolition: ids, feedback: ids.length === 0 ? { kind: 'error', message: ({ t }) => t.feedback.nothingSelected } : null });
+    return true;
   }
 
   function aimAt(hover: Tile | null) {
@@ -465,15 +502,33 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
 
     const world = view();
     const id = machineAt(world, tile)?.id ?? null;
+    if (tool === 'move') {
+      const { moving } = store.getState();
+      if (!moving) {
+        const picked = id === null ? undefined : world.machines.find(machine => machine.id === id);
+        store.setState({
+          moving: picked ? { id: picked.id, rotation: picked.rotation } : null,
+          feedback: picked ? { kind: 'success', message: ({ t }) => t.feedback.picked } : null,
+        });
+        return;
+      }
+      const result = dispatch({ kind: 'move', id: moving.id, ...tile, rotation: moving.rotation });
+      store.setState(result.ok
+        ? { moving: null, feedback: { kind: 'success', message: ({ t }) => t.feedback.moved } }
+        : { feedback: { kind: 'error', message: errorMessage(result.reason) } });
+      return;
+    }
     const outside = tile.x >= 0 && tile.y >= 0 && tile.x < world.columns && tile.y < world.rows && !ownsTile(world, tile);
     store.setState(tool === 'demolish'
-      ? { demolitionId: id, feedback: null }
+      ? { demolition: id === null ? [] : [id], feedback: null }
       : { selectedId: id, selectedParcel: outside ? parcelOf(tile) : null, feedback: null });
   }
 
   function rotate() {
-    const { tool, selectedId, rotation } = store.getState();
-    if (isBuildTool(tool)) {
+    const { tool, selectedId, rotation, moving } = store.getState();
+    if (tool === 'move' && moving) {
+      store.setState({ moving: { ...moving, rotation: turnClockwise(moving.rotation) }, feedback: null });
+    } else if (isBuildTool(tool)) {
       store.setState({ rotation: turnClockwise(rotation), feedback: null });
     } else if (tool === 'inspect' && selectedId !== null) {
       const result = dispatch({ kind: 'rotate', id: selectedId });
@@ -486,14 +541,15 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   }
 
   function confirmDemolition() {
-    const { demolitionId } = store.getState();
-    if (demolitionId === null) return;
-
-    const result = dispatch({ kind: 'demolish', id: demolitionId });
+    const { demolition } = store.getState();
+    const [first] = demolition;
+    if (first === undefined) return;
+    const result = dispatch(demolition.length === 1 ? { kind: 'demolish', id: first } : { kind: 'demolish-many', ids: demolition });
+    const count = demolition.length;
     store.setState({
-      demolitionId: null,
+      demolition: [],
       feedback: result.ok
-        ? { kind: 'success', message: ({ t }) => t.feedback.demolished }
+        ? { kind: 'success', message: ({ t }) => count === 1 ? t.feedback.demolished : t.feedback.demolishedMany(count) }
         : { kind: 'error', message: errorMessage(result.reason) },
     });
   }
@@ -503,7 +559,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,
-    selectTool, aimAt, activateTile, rotate, confirmDemolition,
+    selectTool, aimAt, activateTile, rotate, confirmDemolition, startArea, extendArea, finishArea,
   };
 }
 

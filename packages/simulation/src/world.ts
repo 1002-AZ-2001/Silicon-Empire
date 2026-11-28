@@ -195,6 +195,8 @@ export type Command =
   | { readonly kind: 'set-product-model'; readonly id: number; readonly model: ProductModel }
   | { readonly kind: 'rotate'; readonly id: number }
   | { readonly kind: 'demolish'; readonly id: number }
+  | { readonly kind: 'demolish-many'; readonly ids: readonly number[] }
+  | ({ readonly kind: 'move'; readonly id: number } & Tile & { readonly rotation: Rotation })
   | { readonly kind: 'order'; readonly id: number; readonly item: ItemType; readonly supplier?: SupplierId }
   | { readonly kind: 'purchase'; readonly id: number; readonly lines: readonly PurchaseLine[] }
   | { readonly kind: 'hire'; readonly candidate: number }
@@ -204,7 +206,7 @@ export type Command =
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
   'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'configure',
-  'set-product-model', 'rotate', 'demolish', 'order', 'purchase', 'upgrade',
+  'set-product-model', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
 
@@ -330,6 +332,17 @@ function checkFootprint(world: World, placement: Placement, ignoreId?: number): 
     machine.id !== ignoreId && footprintsIntersect(footprintOf(machine), footprint)
   )) return 'occupied';
   return null;
+}
+
+/**
+ * A building moves for free with everything it holds: stock, units on a belt, level, settings and
+ * operator. A batch being made keeps it in place, and so do lots on their way to a dock.
+ */
+export function checkMove(world: World, machine: Machine, placement: Placement): CommandError | null {
+  if (!ROTATIONS.includes(placement.rotation) || !Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out-of-bounds';
+  if (world.production[machine.id]?.batch) return 'production-busy';
+  if (world.deliveries.some(delivery => delivery.dockId === machine.id)) return 'deliveries-pending';
+  return checkFootprint(world, placement, machine.id);
 }
 
 export function checkBuild(world: World, placement: Placement): BuildError | null {
@@ -984,8 +997,27 @@ export function applyCommand(world: World, command: Command): CommandResult {
     };
   }
 
+  if (command.kind === 'demolish-many') {
+    // Every building goes, or none: the first refusal stops the whole demolition.
+    if (command.ids.length === 0 || new Set(command.ids).size !== command.ids.length) return { ok: false, reason: 'missing-machine' };
+    let current = world;
+    for (const id of command.ids) {
+      const result = applyCommand(current, { kind: 'demolish', id });
+      if (!result.ok) return result;
+      current = result.world;
+    }
+    return { ok: true, world: current, machine: null };
+  }
+
   const machine = world.machines.find(candidate => candidate.id === command.id);
   if (!machine) return { ok: false, reason: 'missing-machine' };
+
+  if (command.kind === 'move') {
+    const reason = checkMove(world, machine, { type: machine.type, x: command.x, y: command.y, rotation: command.rotation });
+    if (reason) return { ok: false, reason };
+    const moved = { ...machine, x: command.x, y: command.y, rotation: command.rotation };
+    return { ok: true, world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? moved : candidate) }, machine: moved };
+  }
 
   if (command.kind === 'set-product-model') {
     const reason = checkProductModel(world, machine, command.model);
