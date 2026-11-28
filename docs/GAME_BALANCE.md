@@ -10,6 +10,18 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Améliorations v0.24.0
+
+| Bâtiment | Mk2 | Mk3 | Effet |
+|---|---:|---:|---|
+| Casier de stockage | 300 € | 600 € | place 40 → 80 → 160 |
+| Entrepôt | 1 250 € | 2 500 € | place ×2 puis ×4 |
+| Répartiteur / fusionneur | 75 € | 150 € | 2 puis 3 filtres / entrée prioritaire |
+| Laboratoire | 2 500 € | 5 000 € | analyse ×1,5 puis ×2 |
+| Direction | 5 000 € | 10 000 € | jalons +10 % / +20 %, grossiste en carrière +2 % / +4 % |
+
+- Les routeurs ne limitent jamais un convoyeur : ils passent une unité par tick, alors qu’un tapis express en livre au plus 0,4 (vitesse 4 unités par tick, 10 unités d’écart entre deux pièces). Leur amélioration porte donc sur le tri, pas sur la vitesse.
+
 ## Marketing et réputation v0.23.0
 
 | Campagne | Hausse de la demande (3 mois) | Prix (part d’un mois du marché) | Exemple : bobines de condensateurs |

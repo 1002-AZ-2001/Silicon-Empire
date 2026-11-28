@@ -16,3 +16,4 @@ export * from './company';
 export * from './competition';
 export * from './sites';
 export * from './transfers';
+export * from './stats';

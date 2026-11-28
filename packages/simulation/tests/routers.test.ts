@@ -43,6 +43,7 @@ describe('répartiteur', () => {
       id: 3,
       type: 'splitter',
       inputs: [2],
+      fed: [true],
       outputs: [{ kind: 'stock', id: 4 }, { kind: 'stock', id: 5 }, { kind: 'stock', id: 6 }],
     });
   });
@@ -83,10 +84,10 @@ describe('répartiteur', () => {
     const world = splitterLine.reduce(run, createWorld());
     expect(applyCommand(world, { kind: 'configure', id: 2, filter: null })).toEqual({ ok: false, reason: 'not-a-splitter' });
     const filtered = run(world, { kind: 'configure', id: 3, filter: { item: 'cpu-8c', output: 'front' } });
-    expect(filtered.machines[2]?.filter).toEqual({ item: 'cpu-8c', output: 'front' });
+    expect(filtered.machines[2]?.filters).toEqual([{ item: 'cpu-8c', output: 'front' }]);
     expect(checkIntegrity(filtered)).toBe(true);
     const cleared = run(filtered, { kind: 'configure', id: 3, filter: null });
-    expect(cleared.machines[2]).not.toHaveProperty('filter');
+    expect(cleared.machines[2]).not.toHaveProperty('filters');
   });
 
   it('met au rebut l’unité tenue par un répartiteur démoli', () => {

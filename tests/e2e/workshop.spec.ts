@@ -324,6 +324,28 @@ test('fait passer une ligne à l’étage au-dessus d’un convoyeur, entre deux
   await expect(inspector(page).locator('.machine-stats').first()).toContainText('NiveauSol');
 });
 
+test('affiche les statistiques et améliore un répartiteur collé au quai pour trier deux composants', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Tri direct');
+  const stats = page.getByRole('region', { name: 'Statistiques' });
+  await expect(stats).toContainText('unités / min');
+  await expect(stats.getByLabel('Dépenses')).toHaveText(`−${euros(0)}`);
+  await page.getByRole('button', { name: /^Réception/ }).click();
+  await clickTile(page, 30, 32);
+  await page.getByRole('button', { name: /^Répartiteur/ }).click();
+  await clickTile(page, 31, 31);
+  await expect(stats.getByLabel('Dépenses')).toHaveText(`−${euros(4_350)}`);
+  await page.keyboard.press('i');
+  await clickTile(page, 31, 31);
+  await expect(inspector(page).locator('.logistics-stats')).toContainText('Entrée arrièreraccordée');
+  await inspector(page).getByRole('button', { name: `Améliorer en Mk2 · ${euros(75)}` }).click();
+  await expect(inspector(page).getByRole('heading', { name: 'Filtres (0 / 2)' })).toBeVisible();
+  await inspector(page).getByLabel('Composant filtré').selectOption('cpu-8c');
+  await expect(inspector(page).getByRole('heading', { name: 'Filtres (1 / 2)' })).toBeVisible();
+  await inspector(page).getByLabel('Filtre 2').selectOption('ram-16g');
+  await expect(inspector(page).getByRole('heading', { name: 'Filtres (2 / 2)' })).toBeVisible();
+});
+
 test('restaure après rechargement et conserve les sauvegardes d’ateliers distincts', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Atelier des Pins');

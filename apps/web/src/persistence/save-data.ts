@@ -3,12 +3,12 @@ import {
   publishedDesignSchema,
 } from '@silicon-empire/game-data';
 import {
-  DEFAULT_COMPANY, ROTATIONS, createCompetition, ROUTER_SIDES, candidatesFor, checkIntegrity, createStaff, withRequiredStaff,
+  DEFAULT_COMPANY, MERGER_INPUTS, ROTATIONS, createCompetition, ROUTER_SIDES, candidatesFor, checkIntegrity, createStaff, withRequiredStaff,
 } from '@silicon-empire/simulation';
 import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 24;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -862,7 +862,7 @@ const activeSaleV22 = worldV22.sales.shape.active.unwrap();
 
 /** Version 23 (v0.23.0): marketing, reputation, events and contract due dates in a career. */
 const saveV23 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(23),
   ...header,
   world: z.strictObject({
     ...worldV22,
@@ -878,15 +878,50 @@ function migrateV22(value: unknown): z.input<typeof saveV23> | null {
   const v22 = saveV22.safeParse(value);
   if (!v22.success) return null;
   const { career, ...progress } = v22.data.world.progress;
-  if (!career) return { ...v22.data, version: SAVE_VERSION, world: { ...v22.data.world, progress } };
+  if (!career) return { ...v22.data, version: 23, world: { ...v22.data.world, progress } };
   const competition = {
     ...career.competition, reputation: MARKETING.reputation.start, campaigns: [], events: [], marketingSpentCents: 0,
     rejectsSeen: v22.data.world.ledger.produced['pc-professional-rejected'] ?? 0,
   };
-  return { ...v22.data, version: SAVE_VERSION, world: { ...v22.data.world, progress: { ...v22.data.world.progress, career: { ...career, competition } } } };
+  return { ...v22.data, version: 23, world: { ...v22.data.world, progress: { ...v22.data.world.progress, career: { ...career, competition } } } };
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22];
+const worldV23 = saveV23.shape.world.shape;
+const filterV24 = z.strictObject({ item: z.enum(ITEM_TYPES), output: z.enum(ROUTER_SIDES) });
+const machineV23 = worldV23.machines.element;
+const machinesV24 = z.array(machineV23.omit({ filter: true }).extend({
+  filters: z.array(filterV24).min(1).max(3).optional(),
+  priority: z.enum(MERGER_INPUTS).optional(),
+})).max(WORKSHOP.columns * WORKSHOP.rows);
+
+/** Version 24 (v0.24.0): several splitter filters, merger priority and headquarters reward bonus. */
+const saveV24 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV23,
+    machines: machinesV24,
+    sites: z.array(worldV23.sites.element.extend({ machines: machinesV24 })).max(REGION_IDS.length),
+    progress: worldV23.progress.extend({ rewardBonusCents: count.optional() }),
+  }),
+});
+
+/** A splitter filter becomes the first of its list. */
+function migrateV23(value: unknown): z.input<typeof saveV24> | null {
+  const v23 = saveV23.safeParse(value);
+  if (!v23.success) return null;
+  const machines = <T extends { filter?: z.infer<typeof filterV24> }>(list: readonly T[]) => list.map(machine => {
+    const { filter, ...rest } = machine;
+    return filter ? { ...rest, filters: [filter] } : rest;
+  });
+  const { world } = v23.data;
+  return {
+    ...v23.data, version: SAVE_VERSION,
+    world: { ...world, machines: machines(world.machines), sites: world.sites.map(site => ({ ...site, machines: machines(site.machines) })) },
+  };
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -899,7 +934,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV23.safeParse(current);
+  const decoded = saveV24.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

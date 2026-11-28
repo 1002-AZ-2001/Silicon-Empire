@@ -1,7 +1,7 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  ABROAD, CALENDAR, CAMPAIGN_SIZES, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
+  ABROAD, CALENDAR, CAMPAIGN_SIZES, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ResearchId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
@@ -21,7 +21,7 @@ import { landConnected, landSpent, ownsFootprint, ownsTile } from './land';
 import { HOME_ONLY_MACHINES, allMachines, layoutsOf } from './sites';
 import { MAX_TRANSFER_TICKS, placeOf, validRoute } from './transfers';
 import type { Place } from './transfers';
-import { fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, validHouseChips } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, validHouseChips } from './world';
 import type { Machine, World } from './world';
 
 /** Milestones were completed in an order the rules allow, and deliveries match the remaining costs. */
@@ -128,6 +128,10 @@ function checkProgress(progress: Progress, tick = 0): boolean {
   if (progress.career && (progress.sandbox || progress.completed.length > 0 || progress.active ||
     Object.keys(progress.delivered).length > 0 || !checkCareer(progress.career, tick))) return false;
   if (new Set(progress.completed).size !== progress.completed.length) return false;
+  // The headquarters bonus is at most the Mk3 share of the rewards earned.
+  const bonus = progress.rewardBonusCents;
+  if (bonus !== undefined && (!Number.isSafeInteger(bonus) || bonus <= 0 ||
+    bonus > Math.floor(rewardsEarned(progress) * UTILITY_LEVELS[3].rewardPercent / 100))) return false;
   let replay = createProgress(false);
   for (const id of progress.completed) {
     if (!MILESTONE_IDS.includes(id) || !milestoneAvailable(replay, id)) return false;
@@ -379,7 +383,12 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
       held = addItems(held, router.held.item, 1);
     }
   }
-  if (world.machines.some(machine => machine.filter && machine.type !== 'splitter')) return null;
+  // Splitter filters: one per level, each for a different component; a merger priority needs Mk2.
+  if (world.machines.some(machine => machine.filters && (machine.type !== 'splitter' || machine.filters.length === 0 ||
+    machine.filters.length > filterSlots(machine) || new Set(machine.filters.map(filter => filter.item)).size !== machine.filters.length ||
+    machine.filters.some(filter => !ITEM_TYPES.includes(filter.item) || !ROUTER_SIDES.includes(filter.output))))) return null;
+  if (world.machines.some(machine => machine.priority !== undefined &&
+    (machine.type !== 'merger' || (machine.level ?? 1) < 2 || !MERGER_INPUTS.includes(machine.priority)))) return null;
   if (world.machines.some(machine => machine.route && (machine.type !== 'shipping' || !validRoute(machine.route) ||
     machine.route.to === placeOf(world.region)))) return null;
   return { held, bookedCents };
@@ -438,7 +447,7 @@ export function checkIntegrity(world: World): boolean {
   const career = world.progress.career;
   const capitalCeiling = (career ? CAREER.initialCapitalCents + career.borrowedCents + career.marketRevenueCents + career.abroad.revenueCents
     : WORKSHOP.initialCapitalCents) +
-    rewardsEarned(world.progress) + revenueCents;
+    rewardsEarned(world.progress) + (world.progress.rewardBonusCents ?? 0) + revenueCents;
   if (!checkTransfers(world)) return false;
   let bookedCapital = world.capitalCents + world.ledger.purchaseSpentCents + world.staff.paidCents + world.transfers.spentCents +
     (career ? career.repaidCents + techSpent(career) + career.retoolCents + career.abroad.spentCents + career.competition.marketingSpentCents : 0) +

@@ -1,7 +1,7 @@
 import {
-  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, TUNNEL, ELEVATED, MARKETING, isBelt, isConveyor, isRamp, marketOfModel, recipeOf,
+  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, TUNNEL, ELEVATED, MARKETING, UTILITY_LEVELS, isBelt, isConveyor, isRamp, marketOfModel, recipeOf,
 } from '@silicon-empire/game-data';
-import type { Direction, EraId, ItemType, PortDefinition, Recipe, SubsidiaryProduct } from '@silicon-empire/game-data';
+import type { Direction, EraId, MachineLevel, ItemType, PortDefinition, Recipe, SubsidiaryProduct } from '@silicon-empire/game-data';
 import { addItems, inputRoom, inventoryTotal, mergeInventories, mostStocked } from './inventory';
 import type { Inventory } from './inventory';
 import { chipsOf, eraOf, milestoneDone, stillNeeded } from './progress';
@@ -20,7 +20,7 @@ import { advanceUtilities, brokenDown, monthlyPowerBill, powerRatio, productionT
 import { regionalMaterialPercent, regionalPayroll, siteView, withSite } from './sites';
 import { placeOf, transferCost, transferTicks } from './transfers';
 import { plantMorale, poolSizeOf, rejectionFor, staffRested } from './rooms';
-import { ROUTER_SIDES, dockSpace, footprintOf, layersOf, orderCost, scarceItems } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, dockSpace, footprintOf, layersOf, orderCost, scarceItems } from './world';
 import type { BeltItem, Ledger, Machine, Placement, ProductionState, RouterState, Tile, World } from './world';
 
 const STEPS: readonly Tile[] = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
@@ -81,13 +81,15 @@ interface RouterLinks {
   readonly outputs: readonly (BeltTarget | null)[];
   /** Feeding conveyor ids. Splitter: back only. Merger: left, back, right. */
   readonly inputs: readonly (number | null)[];
+  /** Same sides: whether a conveyor or a machine port set against the router feeds it. */
+  readonly fed: readonly boolean[];
 }
 
 interface Links {
   /** Every conveyor in ascending id order with its speed and the place its front unit goes to. */
   readonly conveyors: readonly { readonly id: number; readonly speed: number; readonly target: BeltTarget | null }[];
-  /** Connected output ports in ascending machine id, then catalogue port order. */
-  readonly outputs: readonly { readonly id: number; readonly belt: number; readonly product?: ItemType }[];
+  /** Connected output ports in ascending machine id, then catalogue port order: onto a belt or straight into a router. */
+  readonly outputs: readonly { readonly id: number; readonly belt?: number; readonly router?: number; readonly product?: ItemType }[];
   /** Splitters and mergers in ascending id order. */
   readonly routers: readonly RouterLinks[];
   /** Production machines in ascending id order with their recipe. */
@@ -170,16 +172,19 @@ function computeLinks(world: Layout): Links {
 
   const outputs = world.machines.flatMap(machine => {
     const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress));
-    return portsOf(machine).flatMap(port => {
+    return portsOf(machine).flatMap((port): Links['outputs'][number][] => {
       if (port.kind === 'input') return [];
       const target = targetFrom(port.tile, port.side);
+      const product = port.kind === 'reject' ? recipe?.rejection?.item : recipe?.output;
+      // A splitter or merger set against the port takes the units directly.
+      if (target?.kind === 'router') return [{ id: machine.id, router: target.id, product }];
       if (target?.kind !== 'belt') return [];
       feed(target, port.side);
-      const product = port.kind === 'reject' ? recipe?.rejection?.item : recipe?.output;
       return [{ id: machine.id, belt: target.id, product }];
     });
   });
 
+  const machineOutputs = outputs;
   const routers = world.machines.filter(isRouter).map(router => {
     const [left, front, right] = routerSides(router.rotation);
     const outputSides = router.type === 'splitter' ? [left, front, right] : [front];
@@ -195,7 +200,9 @@ function computeLinks(world: Layout): Links {
       const link = conveyors.find(candidate => candidate.id === conveyor?.id);
       return link?.target?.kind === 'router' && link.target.id === router.id ? link.id : null;
     });
-    return { id: router.id, type: router.type, outputs, inputs };
+    const fed = inputSides.map((side, index) => inputs[index] !== null && inputs[index] !== undefined ||
+      machineOutputs.some(output => output.router === router.id && output.id === at(neighbour(router, side))?.id));
+    return { id: router.id, type: router.type, outputs, inputs, fed };
   });
 
   const producers = world.machines.flatMap(machine => {
@@ -204,6 +211,11 @@ function computeLinks(world: Layout): Links {
   });
 
   return { conveyors, outputs, routers, producers, feeds, speeds };
+}
+
+/** Highest level among the buildings of a type, 1 when none is upgraded. */
+export function bestLevel(world: Pick<World, 'machines'>, type: Machine['type']): MachineLevel {
+  return world.machines.reduce<MachineLevel>((best, machine) => machine.type === type && (machine.level ?? 1) > best ? machine.level ?? 1 : best, 1);
 }
 
 /** Exit a tunnel entrance leads to: the first exit facing its way, at most `TUNNEL.maxGap` tiles beyond it. */
@@ -434,7 +446,8 @@ function stepLayout(world: World, company: boolean): World {
       progress = { ...progress, career: sellLocally(progress.career, unit.item, price) };
     } else if (machines.get(target.id)?.type === 'shipping' && progress.career && !acceptsSale(sales, unit.item)) {
       // The wholesaler buys career components at the market price, one unit at a time.
-      const bonus = salesBonusPercent(world);
+      // Salespeople and an upgraded headquarters raise wholesale prices.
+      const bonus = salesBonusPercent(world) + UTILITY_LEVELS[bestLevel(world, 'headquarters')].wholesalePercent;
       capitalCents += wholesalePrice(unit.item, bonus, marketPercent(progress.career, unit.item));
       progress = { ...progress, career: sellToMarket(progress.career, unit.item, bonus) };
     } else if (machines.get(target.id)?.type === 'shipping' && sales.active) {
@@ -552,12 +565,15 @@ function stepLayout(world: World, company: boolean): World {
           held = null;
         }
       } else {
-        const filter = machines.get(router.id)?.filter;
+        // A filtered component only takes its output; other units avoid every filtered output.
+        const filters = machines.get(router.id)?.filters ?? [];
+        const filter = filters.find(candidate => candidate.item === held?.item);
         const filterIndex = filter ? ROUTER_SIDES.indexOf(filter.output) : -1;
-        const filtered = filter?.item === held.item;
+        const filtered = filter !== undefined;
+        const reserved = new Set(filters.map(candidate => ROUTER_SIDES.indexOf(candidate.output)));
         for (let offset = 0; offset < 3; offset++) {
           const index = filtered ? filterIndex : (cursor + offset) % 3;
-          if (!filtered && index === filterIndex) continue;
+          if (!filtered && reserved.has(index)) continue;
           const target = router.outputs[index] ?? null;
           if (target && accepts(target, held.item)) {
             deliver(target, held);
@@ -571,8 +587,12 @@ function stepLayout(world: World, company: boolean): World {
     }
     if (!held) {
       const count = router.inputs.length;
-      for (let offset = 0; offset < count; offset++) {
-        const index = (cursor + offset) % count;
+      // An upgraded merger serves its priority input first, then the others in turn.
+      const priority = router.type === 'merger' ? machines.get(router.id)?.priority : undefined;
+      const first = priority ? MERGER_INPUTS.indexOf(priority) : -1;
+      for (let attempt = first >= 0 ? -1 : 0; attempt < count; attempt++) {
+        const offset = Math.max(0, attempt);
+        const index = attempt < 0 ? first : (cursor + offset) % count;
         const conveyor = router.inputs[index];
         const front = conveyor === null || conveyor === undefined ? undefined : belts[conveyor]?.[0];
         if (conveyor === null || conveyor === undefined || !front || arrived.has(front.id)) continue;
@@ -580,7 +600,7 @@ function stepLayout(world: World, company: boolean): World {
         setBelt(conveyor, (belts[conveyor] ?? []).slice(1));
         held = { id: front.id, item: front.item };
         arrived.add(front.id);
-        if (router.type === 'merger') cursor = (index + 1) % count;
+        if (router.type === 'merger' && attempt >= 0) cursor = (index + 1) % count;
         break;
       }
     }
@@ -623,13 +643,14 @@ function stepLayout(world: World, company: boolean): World {
   }
 
   const producerRecipes = new Map(links.producers.map(producer => [producer.id, producer.recipe]));
-  for (const { id, belt, product } of links.outputs) {
+  for (const { id, belt, router, product } of links.outputs) {
     // Each production port releases its own finished item. Ordinary storage releases mixed stock.
     const fromProduction = product ? production[id] ?? IDLE : null;
     let item: ItemType | undefined;
     if (product) item = (fromProduction?.output[product] ?? 0) > 0 ? product : undefined;
+    else if (belt === undefined) item = mostStocked(stocks[id] ?? {});
     else {
-      const chain = feedChain(links, belt);
+      const chain = feedChain(links, belt ?? -1);
       const consumer = chain.stock === null ? undefined : producerRecipes.get(chain.stock);
       if (consumer && chain.stock !== null) {
         const inTransit = chain.belts.reduce<Inventory>(
@@ -638,10 +659,12 @@ function stepLayout(world: World, company: boolean): World {
         item = neededItem(stocks[id] ?? {}, consumer, stocks[chain.stock] ?? {}, inTransit);
       } else item = mostStocked(stocks[id] ?? {});
     }
-    if (!item || !beltHasRoom(belts[belt]) || nextItemId >= Number.MAX_SAFE_INTEGER) continue;
+    if (!item || nextItemId >= Number.MAX_SAFE_INTEGER) continue;
+    if (router !== undefined ? routers[router]?.held : belt === undefined || !beltHasRoom(belts[belt])) continue;
     if (fromProduction) setProduction(id, { ...fromProduction, output: addItems(fromProduction.output, item, -1) });
     else setStock(id, current => addItems(current, item, -1));
-    enterBelt(belt, { id: nextItemId, item, position: 0 });
+    if (router !== undefined) setRouter(router, { ...routers[router] ?? EMPTY_ROUTER, held: { id: nextItemId, item } });
+    else if (belt !== undefined) enterBelt(belt, { id: nextItemId, item, position: 0 });
     nextItemId += 1;
   }
 
@@ -651,7 +674,10 @@ function stepLayout(world: World, company: boolean): World {
     // parts have all arrived starts its analysis.
     if (research.analysing && world.machines.some(machine => machine.type === 'lab')) {
       // Equipped researchers each add one tick of analysis.
-      const remaining = Math.max(0, research.analysing.remaining - 1 - researchBoost(world));
+      // An upgraded laboratory analyses faster: one extra tick every other tick at Mk2, every tick at Mk3.
+      const percent = UTILITY_LEVELS[bestLevel(world, 'lab')].analysisPercent;
+      const upgrade = Math.floor(tick * (percent - 100) / 100) - Math.floor((tick - 1) * (percent - 100) / 100);
+      const remaining = Math.max(0, research.analysing.remaining - 1 - upgrade - researchBoost(world));
       research = remaining > 0
         ? { ...research, analysing: { ...research.analysing, remaining } }
         : { ...research, analysing: null, completed: [...research.completed, research.analysing.id] };
@@ -668,7 +694,10 @@ function stepLayout(world: World, company: boolean): World {
       const delivered = { ...progress.delivered };
       delete delivered[done];
       progress = { ...progress, completed: [...progress.completed, done], active: null, delivered };
-      capitalCents += MILESTONES[done].rewardCents;
+      // An upgraded headquarters adds a share to the reward.
+      const bonus = Math.floor(MILESTONES[done].rewardCents * UTILITY_LEVELS[bestLevel(world, 'headquarters')].rewardPercent / 100);
+      capitalCents += MILESTONES[done].rewardCents + bonus;
+      if (bonus > 0) progress = { ...progress, rewardBonusCents: (progress.rewardBonusCents ?? 0) + bonus };
       if (!required && staffRequired(progress)) staff = assignBaseOperators(staff, world.machines);
     }
 
@@ -797,7 +826,10 @@ export function portConnections(world: World, machine: Machine): (WorldPort & { 
     const connected = port.kind === 'input'
       ? conveyor?.rotation === opposite(port.side)
       : conveyor !== undefined && links.outputs.some(output => output.id === machine.id && output.belt === conveyor.id);
-    return { ...port, connected };
+    // An output port can also feed a splitter or merger set against it.
+    const router = port.kind !== 'input' && links.outputs.some(output => output.id === machine.id && output.router !== undefined &&
+      world.machines.some(candidate => candidate.id === output.router && candidate.x === next.x && candidate.y === next.y));
+    return { ...port, connected: connected || router };
   });
 }
 

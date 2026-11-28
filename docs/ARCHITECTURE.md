@@ -65,6 +65,14 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Routeurs collés, améliorations et statistiques (v0.24.0)
+
+- Liaisons : une sortie de machine peut viser un routeur (`outputs[].router`) ; l’émission place l’unité dans le routeur s’il est vide. `RouterLinks.fed` indique les entrées alimentées par un convoyeur ou une machine.
+- `UTILITY_UPGRADES` (quais, stockage, entrepôt, routeurs, laboratoire, Direction) et `UTILITY_LEVELS` (filtres, vitesse d’analyse, bonus de jalon et de grossiste). `CAPACITY_UPGRADES` multiplie la place par `DOCK_CAPACITY_FACTOR` dans `holdCapacity`. `powerUse` ignore le niveau de ces bâtiments. `bestLevel(monde, type)` donne le meilleur niveau construit.
+- Répartiteur : `filters` (au plus `filterSlots`, composants distincts) ; commande `configure` avec `slot`. Fusionneur : `priority` (`MERGER_INPUTS`), commande `set-priority` (Mk2 au moins). Le bonus de jalon est compté dans `progress.rewardBonusCents` (plafond de capital, au plus 20 % des récompenses).
+- `stats.ts` : `companyAccounts` (revenus et dépenses nettes depuis le départ), `unitsMade`, `powerTotals`, `overallShare`. `StatsBar` échantillonne chaque seconde simulée et garde un mois en mémoire (non sauvegardé).
+- Format v24 : `filters`, `priority`, `rewardBonusCents` ; `migrateV23` convertit `filter`.
+
 ## Marketing et réputation (v0.23.0)
 
 - `packages/game-data/src/marketing.ts` : `CAMPAIGN_SIZES`, `CAMPAIGNS`, `MARKETING` (durées, réputation, événements, pièces exposées aux pénuries), `campaignCost`, `marketReferenceCents`, `reputationPercent`.

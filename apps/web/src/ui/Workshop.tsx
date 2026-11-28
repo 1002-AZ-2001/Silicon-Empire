@@ -21,6 +21,7 @@ import type { TutorialTarget } from './Tutorial';
 import { SalesPanel } from './SalesPanel';
 import { WorldPanel } from './WorldPanel';
 import { CompetitionPanel, eventText, newsText } from './CompetitionPanel';
+import { StatsBar } from './StatsBar';
 import { Dialog, Icon, gameTime } from './shared';
 import { useWorld } from './use-world';
 import type { World } from '@silicon-empire/simulation';
@@ -375,6 +376,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
             <Icon name="back" /> {t.workshop.menu}
           </button>
         </div>
+        <StatsBar company={world} view={view} />
       </header>
 
       <main className="workspace-grid">

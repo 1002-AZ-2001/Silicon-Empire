@@ -269,6 +269,10 @@ export const fr = {
     sides: { left: 'Gauche', front: 'Avant', right: 'Droite' },
     outputSide: { left: 'Sortie gauche', front: 'Sortie avant', right: 'Sortie droite' },
     inputSide: { left: 'Entrée gauche', back: 'Entrée arrière', right: 'Entrée droite' },
+    filters: (count: number, slots: number) => `Filtres (${count} / ${slots})`,
+    filterSlot: (slot: number) => `Filtre ${slot}`,
+    priority: 'Entrée prioritaire',
+    priorityNone: 'Aucune (chacune son tour)',
     filter: 'Filtre',
     filterItem: 'Composant filtré',
     filterNone: 'Aucun\u2009: alternance sur toutes les sorties',
@@ -342,6 +346,8 @@ export const fr = {
     factoryBought: (region: string) => `Usine achetée\u2009: ${region}.`,
     subsidiarySet: (region: string) => `Usine réglée\u2009: ${region}.`,
     campaignLaunched: (price: string) => `Campagne lancée pour ${price}.`,
+    prioritySet: (side: string) => `Entrée prioritaire : ${side}.`,
+    priorityCleared: 'Priorité retirée.',
     houseChipsSet: 'Puces maison enregistrées pour les prochains PC.',
     routeSet: 'Route enregistrée.',
     routeRemoved: 'Route retirée : le quai vend de nouveau au grossiste.',
@@ -425,6 +431,15 @@ export const fr = {
     dockUpgradeHint: (level: number): string => level === 2
       ? 'Ajoute un port et double la place du quai.'
       : 'Ajoute un troisième port et quadruple la place du quai d’origine.',
+    utilityUpgradeHint: (type: string, level: number): string => {
+      const big = level === 3;
+      if (type === 'splitter') return big ? 'Un troisième filtre : un par sortie.' : 'Un deuxième filtre pour trier deux composants.';
+      if (type === 'merger') return 'Choisissez une entrée servie en priorité.';
+      if (type === 'lab') return big ? 'Analyse deux fois plus rapide que Mk1.' : 'Analyse 1,5 fois plus rapide.';
+      if (type === 'headquarters') return big ? 'Récompenses de jalon +20 % (grossiste +4 % en carrière).' : 'Récompenses de jalon +10 % (grossiste +2 % en carrière).';
+      if (type === 'receiving' || type === 'shipping') return big ? 'Ajoute un troisième port et quadruple la place du quai d’origine.' : 'Ajoute un port et double la place du quai.';
+      return big ? 'Quatre fois la place d’origine.' : 'Deux fois plus de place.';
+    },
     upgradeTo: (level: number, price: string) => `Améliorer en Mk${level} · ${price}`,
     upgradeHint3: 'Trois fois plus rapide que Mk1, s’use deux fois moins vite, mais consomme le double.',
     operator: 'Opérateur',
@@ -759,6 +774,18 @@ export const fr = {
     shortage: (item: string) => `Pénurie : ${item} coûte 50 % de plus à la boutique.`,
     strike: 'Grève des fournisseurs : les livraisons économiques prennent deux fois plus de temps.',
     boom: (market: string) => `Boom de la demande sur le marché ${market} (+30 %).`,
+  },
+  stats: {
+    title: 'Statistiques',
+    period: (days: number) => `${days} derniers jours`,
+    periodHint: 'Revenus, dépenses et résultat depuis l’ouverture de la partie, sur un mois de jeu au plus. Les prêts n’en font pas partie.',
+    earned: 'Revenus',
+    spent: 'Dépenses',
+    profit: 'Résultat',
+    production: 'Production',
+    perMinute: (units: number) => `${units} unités / min`,
+    power: 'Énergie',
+    share: 'Part de marché',
   },
   chips: {
     title: 'Puces maison dans les PC',

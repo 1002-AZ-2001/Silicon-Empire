@@ -1,10 +1,10 @@
 import {
   CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, PRODUCTION, ROLE_EFFECTS, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
-  isBelt, isConveyor, isDock, isLineType, recipeOf,
+  UTILITY_UPGRADES, isBelt, isConveyor, isLineType, recipeOf,
   isComponentMachine,
 } from '@silicon-empire/game-data';
 import {
-  ROUTER_SIDES, batchTicks, checkRoute, chipsOf, eraOf, layoutAt, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
+  MERGER_INPUTS, ROUTER_SIDES, batchTicks, filterSlots, checkRoute, chipsOf, eraOf, layoutAt, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
   buildCost, holdCapacity, regionalMaterialPercent, scarceItems, upgradeUnlocked,
@@ -20,42 +20,67 @@ import { AnalysisProgress, ResearchParts } from './ResearchPanel';
 import { ShippingDetails } from './SalesPanel';
 import { Icon, gameTime } from './shared';
 import type { ItemType, LineType, ProductModel, SupplierId, TransportMode } from '@silicon-empire/game-data';
-import type { Inventory, Machine, Place, Placement, RouterSide, World } from '@silicon-empire/simulation';
+import type { Inventory, Machine, MergerInput, Place, Placement, RouterSide, World } from '@silicon-empire/simulation';
 import type { Tool, WorkshopControls } from '../game/controls';
 
 const UNITS_PER_BELT = Math.ceil(CONVEYOR.lengthUnits / CONVEYOR.spacingUnits);
 
-const MERGER_INPUTS = ['left', 'back', 'right'] as const;
-
+/** One filter per level: the filters set, then an empty one while a slot is free. */
 function FilterForm({ controls, splitter }: { controls: WorkshopControls; splitter: Machine }) {
-  const filter = splitter.filter;
+  const filters = splitter.filters ?? [];
+  const slots = Math.min(filterSlots(splitter), filters.length + 1);
   const { t } = useI18n();
   return (
     <form className="order-form" onSubmit={event => event.preventDefault()}>
-      <h4>{t.inspector.filter}</h4>
+      <h4>{filterSlots(splitter) > 1 ? t.inspector.filters(filters.length, filterSlots(splitter)) : t.inspector.filter}</h4>
+      {Array.from({ length: slots }, (_, slot) => {
+        const filter = filters[slot];
+        const taken = new Set(filters.filter((_, index) => index !== slot).map(other => other.item));
+        return (
+          <div className="filter-slot" key={slot}>
+            <label>
+              <span>{slots > 1 ? t.inspector.filterSlot(slot + 1) : t.inspector.filterItem}</span>
+              <select
+                value={filter?.item ?? ''}
+                onChange={event => {
+                  const item = event.target.value as ItemType | '';
+                  controls.configure(splitter.id, item ? { item, output: filter?.output ?? 'front' } : null, slot);
+                }}
+              >
+                <option value="">{t.inspector.filterNone}</option>
+                {ITEM_TYPES.filter(option => !taken.has(option)).map(option => <option key={option} value={option}>{t.items[option]}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>{t.inspector.filterOutput}</span>
+              <select
+                value={filter?.output ?? 'front'}
+                disabled={!filter}
+                onChange={event => {
+                  if (filter) controls.configure(splitter.id, { item: filter.item, output: event.target.value as RouterSide }, slot);
+                }}
+              >
+                {ROUTER_SIDES.map(side => <option key={side} value={side}>{t.inspector.sides[side]}</option>)}
+              </select>
+            </label>
+          </div>
+        );
+      })}
+    </form>
+  );
+}
+
+/** Upgraded mergers serve one input first. */
+function PriorityForm({ controls, merger }: { controls: WorkshopControls; merger: Machine }) {
+  const { t } = useI18n();
+  if ((merger.level ?? 1) < 2) return null;
+  return (
+    <form className="order-form" onSubmit={event => event.preventDefault()}>
       <label>
-        <span>{t.inspector.filterItem}</span>
-        <select
-          value={filter?.item ?? ''}
-          onChange={event => {
-            const item = event.target.value as ItemType | '';
-            controls.configure(splitter.id, item ? { item, output: filter?.output ?? 'front' } : null);
-          }}
-        >
-          <option value="">{t.inspector.filterNone}</option>
-          {ITEM_TYPES.map(option => <option key={option} value={option}>{t.items[option]}</option>)}
-        </select>
-      </label>
-      <label>
-        <span>{t.inspector.filterOutput}</span>
-        <select
-          value={filter?.output ?? 'front'}
-          disabled={!filter}
-          onChange={event => {
-            if (filter) controls.configure(splitter.id, { item: filter.item, output: event.target.value as RouterSide });
-          }}
-        >
-          {ROUTER_SIDES.map(side => <option key={side} value={side}>{t.inspector.sides[side]}</option>)}
+        <span>{t.inspector.priority}</span>
+        <select value={merger.priority ?? ''} onChange={event => controls.setPriority(merger.id, (event.target.value || null) as MergerInput | null)}>
+          <option value="">{t.inspector.priorityNone}</option>
+          {MERGER_INPUTS.map(side => <option key={side} value={side}>{t.inspector.inputSide[side]}</option>)}
         </select>
       </label>
     </form>
@@ -67,16 +92,16 @@ function RouterDetails({ world, machine }: { world: World; machine: Machine }) {
   const held = world.routers[machine.id]?.held;
   const { t } = useI18n();
   const outputs = machine.type === 'splitter'
-    ? ROUTER_SIDES.map((side, index) => [t.inspector.outputSide[side], links?.outputs[index]] as const)
-    : [[t.inspector.outputSide.front, links?.outputs[0]] as const];
+    ? ROUTER_SIDES.map((side, index) => [t.inspector.outputSide[side], Boolean(links?.outputs[index])] as const)
+    : [[t.inspector.outputSide.front, Boolean(links?.outputs[0])] as const];
   const inputs = machine.type === 'splitter'
-    ? [[t.inspector.inputSide.back, links?.inputs[0]] as const]
-    : MERGER_INPUTS.map((side, index) => [t.inspector.inputSide[side], links?.inputs[index]] as const);
+    ? [[t.inspector.inputSide.back, links?.fed[0]] as const]
+    : MERGER_INPUTS.map((side, index) => [t.inspector.inputSide[side], links?.fed[index]] as const);
   return (
     <dl className="machine-stats logistics-stats">
       <div><dt>{t.inspector.inTransit}</dt><dd>{held ? t.items[held.item] : t.inspector.empty}</dd></div>
       {[...inputs, ...outputs].map(([label, link]) => (
-        <div key={label}><dt>{label}</dt><dd>{link === null || link === undefined ? t.inspector.free : t.inspector.connected}</dd></div>
+        <div key={label}><dt>{label}</dt><dd>{link ? t.inspector.connected : t.inspector.free}</dd></div>
       ))}
     </dl>
   );
@@ -154,7 +179,7 @@ function UpgradeButton({ world, machine, controls }: { world: World; machine: Ma
       <button type="button" className="button button-primary" disabled={world.capitalCents < cost} onClick={() => controls.upgrade(machine.id)}>
         {t.production.upgradeTo(level, money(cost))}
       </button>
-      <p className="order-hint">{isDock(machine.type) ? t.production.dockUpgradeHint(level)
+      <p className="order-hint">{UTILITY_UPGRADES.includes(machine.type) ? t.production.utilityUpgradeHint(machine.type, level)
         : level === 2 ? t.production.upgradeHint : t.production.upgradeHint3}</p>
     </div>
   );
@@ -587,7 +612,7 @@ export function Inspector({ controls, world, company = world }: { controls: Work
             <div><dt>{t.inspector.footprint}</dt><dd>{footprint.width} × {footprint.height}</dd></div>
             <div><dt>{isBelt(placement.type) ? t.inspector.direction : t.inspector.orientation}</dt><dd>{t.directions[placement.rotation]}</dd></div>
             {selected && <div><dt>{t.inspector.anchor}</dt><dd>{selected.x + 1}, {selected.y + 1}</dd></div>}
-            {selected && isDock(selected.type) && <div><dt>{t.production.level}</dt><dd>Mk{selected.level ?? 1}</dd></div>}
+            {selected && UTILITY_UPGRADES.includes(selected.type) && <div><dt>{t.production.level}</dt><dd>Mk{selected.level ?? 1}</dd></div>}
             {isConveyor(placement.type) && <div><dt>{t.inspector.layer}</dt><dd>{placement.elevated ? t.inspector.upperLayer : t.inspector.groundLayer}</dd></div>}
             <div><dt>{selected ? t.inspector.paid : t.inspector.cost}</dt><dd>{money(selected?.paidCents ?? buildCost(placement))}</dd></div>
             {pending && definition.capacity > 0 && <div><dt>{t.inspector.capacity}</dt><dd>{t.inspector.units(definition.capacity)}</dd></div>}
@@ -607,10 +632,11 @@ export function Inspector({ controls, world, company = world }: { controls: Work
             </p>
           )}
           {selected && <Logistics world={world} machine={selected} controls={controls} />}
-          {selected && isDock(selected.type) && <UpgradeButton world={world} machine={selected} controls={controls} />}
+          {selected && UTILITY_UPGRADES.includes(selected.type) && <UpgradeButton world={world} machine={selected} controls={controls} />}
           {selected?.type === 'receiving' && <OrderForm controls={controls} world={world} dock={selected} />}
           {selected?.type === 'receiving' && <RestockForm controls={controls} world={world} dock={selected} />}
           {selected?.type === 'splitter' && <FilterForm controls={controls} splitter={selected} />}
+          {selected?.type === 'merger' && <PriorityForm controls={controls} merger={selected} />}
           {selected?.type === 'headquarters' && <HeadquartersDetails world={world} controls={controls} />}
           {selected?.type === 'lab' && <LabDetails world={world} controls={controls} />}
           {selected && isFurniture(selected.type) && <RoomDetails world={world} machine={selected} />}

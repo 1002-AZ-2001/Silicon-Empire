@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.24.0 — Routeurs collés, améliorations et statistiques
+
+- **Répartiteurs et fusionneurs collés aux machines** : le port de sortie d’une machine, d’un quai ou d’un stockage alimente directement un répartiteur (par l’arrière) ou un fusionneur (par l’arrière ou un côté) posé contre lui, sans convoyeur. L’inspecteur du routeur indique l’entrée raccordée.
+- **Nouvelles améliorations Mk2 / Mk3** (bouton dans l’inspecteur, moitié du prix puis le prix du bâtiment) :
+  - casier de stockage et entrepôt : place ×2 puis ×4, comme les quais ;
+  - répartiteur : 2 puis 3 filtres (un par sortie), chacun pour un composant différent ;
+  - fusionneur : une entrée prioritaire, servie dès qu’elle a une unité ;
+  - laboratoire : analyse 1,5 puis 2 fois plus rapide ;
+  - Direction (5 000 € puis 10 000 €) : récompenses de jalon +10 % puis +20 % ; en carrière, prix du grossiste +2 % puis +4 %.
+  Elles ne changent ni la consommation ni l’usure. Disponibles avec l’Automatisation et la Robotique en carrière, avec la recherche du grand quai puis l’automatisation avancée en Classique.
+- **Statistiques** dans la barre du haut : revenus, dépenses et résultat sur le dernier mois de jeu (depuis l’ouverture de la partie au plus), unités produites par minute, énergie consommée et disponible, et en carrière la réputation et la part de marché globale.
+- La carte garde une hauteur minimale de 300 px au lieu de 350 px, pour que les boutons des panneaux ne passent plus sous la carte sur un écran de 720 px de haut.
+- La sauvegarde v24 enregistre la liste des filtres, la priorité des fusionneurs et le bonus de la Direction ; le filtre unique des sauvegardes v23 devient le premier de la liste.
+
 ## 0.23.0 — Marketing, réputation et événements (carrière)
 
 - **Campagnes** : dans le panneau Concurrence, choisir un marché et une portée. Locale, nationale ou internationale, la campagne coûte 5 %, 12 % ou 25 % d’un mois du marché au prix de référence (par exemple 2 100 € pour une campagne locale sur les bobines de condensateurs) et augmente la demande de 10 %, 20 % ou 35 % pendant 3 mois, ce qui relève l’indice de prix. Une campagne à la fois par marché.

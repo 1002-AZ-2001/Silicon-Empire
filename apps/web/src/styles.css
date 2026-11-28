@@ -385,7 +385,7 @@ kbd {
 
 .workshop-shell {
   display: grid;
-  grid-template-rows: auto minmax(350px, 1fr) auto;
+  grid-template-rows: auto minmax(300px, 1fr) auto;
   gap: 14px;
   min-height: 690px;
   height: 100dvh;
@@ -425,7 +425,7 @@ kbd {
 /* Panel buttons form a toolbar on their own line, so new panels never push the workspace off screen. */
 .workshop-panels {
   display: flex;
-  flex: 1 1 100%;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   order: 10;
   gap: 6px;
@@ -1110,3 +1110,19 @@ kbd {
 /* Site selector */
 .site-select { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--muted); }
 .site-select select { min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: #17251f; color: inherit; font: inherit; }
+
+/* Statistics: on the row of the panel buttons, at its right end, wrapping under them when space runs out. */
+.workshop-stats {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  order: 11;
+  gap: 4px 18px;
+  align-items: center;
+  margin-left: auto;
+}
+.stat { display: flex; gap: 8px; align-items: baseline; }
+.stat strong { font: 500 .86rem var(--mono); white-space: nowrap; }
+.stat-spent { color: var(--muted); }
+.stat-good { color: var(--lime); }
+.stat-bad { color: var(--danger); }

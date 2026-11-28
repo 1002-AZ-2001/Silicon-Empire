@@ -18,6 +18,8 @@ export interface Progress {
   readonly delivered: Readonly<Partial<Record<MilestoneId, Inventory>>>;
   /** Career workshops: specialty, licences, loans and wholesale sales. Milestones are not used. */
   readonly career?: CareerState;
+  /** Extra milestone rewards paid by an upgraded headquarters. */
+  readonly rewardBonusCents?: number;
 }
 
 export function createProgress(sandbox: boolean): Progress {

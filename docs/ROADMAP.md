@@ -79,6 +79,10 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.21.0** ajoute le raccordement automatique des lignes de convoyeurs, les tunnels (entrée et sortie, jusqu’à 4 tuiles) et les quais de réception et d’expédition Mk2 et Mk3 (un port de plus et deux fois plus de place à chaque niveau).
 
+**v0.24.0** relie directement les machines aux répartiteurs et fusionneurs, étend les améliorations Mk2/Mk3 (stockage, entrepôt, routeurs, laboratoire, Direction) et ajoute des statistiques dans la barre du haut.
+
+**v0.25.0** (prévue) : énergie avancée (solaire, batteries, onduleurs, vue du réseau, surcharge).
+
 **v0.23.0** ajoute en carrière le marketing (campagnes par marché), la réputation (contrats à l’heure, rebuts) qui module les prix, et des événements (pénurie, grève des fournisseurs, boom de la demande).
 
 **v0.22.0** ajoute l’étage : convoyeurs sur piliers au-dessus des convoyeurs, des routeurs, des murs et des portes (pas des machines), rampes montante et descendante d’une tuile, touche E pour construire à l’étage.
