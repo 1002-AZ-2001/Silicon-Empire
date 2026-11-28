@@ -1,6 +1,6 @@
 import {
   CALENDAR, CAREER, CUSTOM_ITEMS, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  WORKSHOP, designParts, designPower, isConveyor, isLineType, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  ELEVATED, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ResearchId,
@@ -39,6 +39,8 @@ export interface Tile {
 export interface Placement extends Tile {
   readonly type: MachineType;
   readonly rotation: Rotation;
+  /** Conveyors only: on pillars, on the upper level. */
+  readonly elevated?: boolean;
 }
 
 /** Outputs of a splitter, relative to the direction it faces. */
@@ -167,7 +169,7 @@ export interface LineTile extends Tile {
 
 export type Command =
   | ({ readonly kind: 'build' } & Placement)
-  | { readonly kind: 'build-line'; readonly tiles: readonly LineTile[]; readonly type?: LineType }
+  | { readonly kind: 'build-line'; readonly tiles: readonly LineTile[]; readonly type?: LineType; readonly elevated?: boolean }
   | { readonly kind: 'paint-floor'; readonly tiles: readonly Tile[]; readonly floor: FloorType }
   | { readonly kind: 'buy-parcel'; readonly parcel: number }
   | { readonly kind: 'lay-cable'; readonly tiles: readonly Tile[] }
@@ -218,7 +220,7 @@ export interface PurchaseLine {
 }
 
 type FootprintError = 'out-of-bounds' | 'occupied' | 'not-owned';
-type BuildError = FootprintError | 'insufficient-funds' | 'id-limit' | 'invalid-line' | 'locked' | 'unique';
+type BuildError = FootprintError | 'insufficient-funds' | 'id-limit' | 'invalid-line' | 'locked' | 'unique' | 'not-elevatable';
 type OrderError = 'not-a-dock' | 'insufficient-funds' | 'dock-full' | 'id-limit' | 'locked' | 'empty-order' | 'invalid-order';
 type ModelError = 'not-a-producer' | 'locked' | 'production-busy' | 'incompatible-inputs' | 'design-required';
 type SaleError = 'no-shipping-dock' | 'sale-in-progress' | 'sale-already-shipped';
@@ -320,17 +322,40 @@ function footprintsIntersect(a: Footprint, b: Footprint): boolean {
     a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-export function machineAt(world: Pick<World, 'machines'>, tile: Tile): Machine | undefined {
-  return world.machines.find(machine => containsTile(footprintOf(machine), tile));
+/** Levels a building takes: ramps both, upper conveyors the upper one, everything else the ground. */
+export function layersOf(placement: Pick<Placement, 'type' | 'elevated'>): { readonly ground: boolean; readonly upper: boolean } {
+  if (isRamp(placement.type)) return { ground: true, upper: true };
+  return placement.elevated ? { ground: false, upper: true } : { ground: true, upper: false };
+}
+
+/**
+ * Whether two buildings cannot share their tiles: they meet on a level, or an upper conveyor would
+ * stand over something other than a belt, a splitter, a merger, a wall or a door.
+ */
+export function clashes(a: Placement, b: Placement): boolean {
+  if (!footprintsIntersect(footprintOf(a), footprintOf(b))) return false;
+  const first = layersOf(a);
+  const second = layersOf(b);
+  if ((first.ground && second.ground) || (first.upper && second.upper)) return true;
+  return (first.upper && !isLowBuilding(b.type)) || (second.upper && !isLowBuilding(a.type));
+}
+
+/** Building at a tile; `upper` looks at the upper level first, otherwise the ground comes first. */
+export function machineAt(world: Pick<World, 'machines'>, tile: Tile, upper = false): Machine | undefined {
+  const here = world.machines.filter(machine => containsTile(footprintOf(machine), tile));
+  return here.find(machine => layersOf(machine)[upper ? 'upper' : 'ground']) ?? here[0];
+}
+
+/** Price of a building: an upper conveyor costs its pillars too. */
+export function buildCost(placement: Pick<Placement, 'type' | 'elevated'>): number {
+  return MACHINES[placement.type].costCents * (placement.elevated ? ELEVATED.costFactor : 1);
 }
 
 function checkFootprint(world: World, placement: Placement, ignoreId?: number): FootprintError | null {
   const footprint = footprintOf(placement);
   if (!fitsMap(world, footprint)) return 'out-of-bounds';
   if (!ownsFootprint(world, footprint)) return 'not-owned';
-  if (world.machines.some(machine =>
-    machine.id !== ignoreId && footprintsIntersect(footprintOf(machine), footprint)
-  )) return 'occupied';
+  if (world.machines.some(machine => machine.id !== ignoreId && clashes(machine, placement))) return 'occupied';
   return null;
 }
 
@@ -345,12 +370,21 @@ export function checkMove(world: World, machine: Machine, placement: Placement):
   return checkFootprint(world, placement, machine.id);
 }
 
+/** Only a conveyor goes upstairs, once ramps are available. */
+function checkElevated(world: World, placement: Pick<Placement, 'type' | 'elevated'>): BuildError | null {
+  if (!placement.elevated) return null;
+  if (!isConveyor(placement.type)) return 'not-elevatable';
+  return machineUnlocked(world, 'ramp-up') ? null : 'locked';
+}
+
 export function checkBuild(world: World, placement: Placement): BuildError | null {
   if (!machineUnlocked(world, placement.type)) return 'locked';
+  const elevatedError = checkElevated(world, placement);
+  if (elevatedError) return elevatedError;
   if (placement.type === 'headquarters' && world.machines.some(machine => machine.type === 'headquarters')) return 'unique';
   const footprintError = checkFootprint(world, placement);
   if (footprintError) return footprintError;
-  if (world.capitalCents < MACHINES[placement.type].costCents) return 'insufficient-funds';
+  if (world.capitalCents < buildCost(placement)) return 'insufficient-funds';
   if (world.nextMachineId >= Number.MAX_SAFE_INTEGER) return 'id-limit';
   return null;
 }
@@ -377,22 +411,25 @@ export function contentsOf(world: World, id: number): Inventory {
  * Conveyor already standing where a conveyor line passes. The line takes it over: a conveyor of the same
  * tier turns to follow the line for free; another tier is replaced in place. Either keeps its units.
  */
-export function conveyorUnder(world: Pick<World, 'machines'>, tile: Tile, type: LineType): Machine | undefined {
+export function conveyorUnder(world: Pick<World, 'machines'>, tile: Tile, type: LineType, elevated = false): Machine | undefined {
   if (!isConveyor(type)) return undefined;
-  const machine = machineAt(world, tile);
-  return machine && isConveyor(machine.type) ? machine : undefined;
+  return world.machines.find(machine =>
+    isConveyor(machine.type) && Boolean(machine.elevated) === elevated && containsTile(footprintOf(machine), tile));
 }
 
 /** Price of one tile of a line: a new conveyor, nothing to turn one, or the new tier minus the old one's refund. */
-export function lineTileCost(world: Pick<World, 'machines'>, tile: Tile, type: LineType): number {
-  const under = conveyorUnder(world, tile, type);
-  if (!under) return MACHINES[type].costCents;
-  return under.type === type ? 0 : Math.max(0, MACHINES[type].costCents - demolitionRefund(under));
+export function lineTileCost(world: Pick<World, 'machines'>, tile: Tile, type: LineType, elevated = false): number {
+  const price = buildCost({ type, elevated });
+  const under = conveyorUnder(world, tile, type, elevated);
+  if (!under) return price;
+  return under.type === type ? 0 : Math.max(0, price - demolitionRefund(under));
 }
 
 /** Checks a line: contiguous tiles on the map, free or holding a conveyor it takes over, affordable as a whole. */
-export function checkLine(world: World, tiles: readonly LineTile[], type: LineType = 'conveyor'): BuildError | null {
+export function checkLine(world: World, tiles: readonly LineTile[], type: LineType = 'conveyor', elevated = false): BuildError | null {
   if (!machineUnlocked(world, type)) return 'locked';
+  const elevatedError = checkElevated(world, { type, elevated });
+  if (elevatedError) return elevatedError;
   if (tiles.length === 0 || tiles.length > MAX_LINE_LENGTH) return 'invalid-line';
   const seen = new Set<string>();
   for (const [index, tile] of tiles.entries()) {
@@ -401,16 +438,16 @@ export function checkLine(world: World, tiles: readonly LineTile[], type: LineTy
     const key = `${tile.x},${tile.y}`;
     if (seen.has(key)) return 'invalid-line';
     seen.add(key);
-    const error = checkFootprint(world, { ...tile, type }, conveyorUnder(world, tile, type)?.id);
+    const error = checkFootprint(world, { ...tile, type, elevated }, conveyorUnder(world, tile, type, elevated)?.id);
     if (error) return error;
   }
-  if (world.capitalCents < lineCost(world, tiles, type)) return 'insufficient-funds';
+  if (world.capitalCents < lineCost(world, tiles, type, elevated)) return 'insufficient-funds';
   if (world.nextMachineId + tiles.length >= Number.MAX_SAFE_INTEGER) return 'id-limit';
   return null;
 }
 
-export function lineCost(world: Pick<World, 'machines'>, tiles: readonly Tile[], type: LineType = 'conveyor'): number {
-  return tiles.reduce((total, tile) => total + lineTileCost(world, tile, type), 0);
+export function lineCost(world: Pick<World, 'machines'>, tiles: readonly Tile[], type: LineType = 'conveyor', elevated = false): number {
+  return tiles.reduce((total, tile) => total + lineTileCost(world, tile, type, elevated), 0);
 }
 
 /** Tiles of a paint stroke whose floor changes, in stroke order, without repeats. */
@@ -977,16 +1014,21 @@ export function applyCommand(world: World, command: Command): CommandResult {
   if (command.kind === 'build-line') {
     const type = command.type ?? 'conveyor';
     if (!isLineType(type)) return { ok: false, reason: 'invalid-line' };
-    const reason = checkLine(world, command.tiles, type);
+    const elevated = command.elevated === true;
+    const reason = checkLine(world, command.tiles, type, elevated);
     if (reason) return { ok: false, reason };
+    const price = buildCost({ type, elevated });
     const replaced = new Map<number, Machine>();
     const built: Machine[] = [];
     let last: Machine | undefined;
     for (const tile of command.tiles) {
-      const under = conveyorUnder(world, tile, type);
+      const under = conveyorUnder(world, tile, type, elevated);
       last = under
-        ? { ...under, type, rotation: tile.rotation, paidCents: under.type === type ? under.paidCents : MACHINES[type].costCents }
-        : { type, x: tile.x, y: tile.y, rotation: tile.rotation, id: world.nextMachineId + built.length, paidCents: MACHINES[type].costCents };
+        ? { ...under, type, rotation: tile.rotation, paidCents: under.type === type ? under.paidCents : price }
+        : {
+          type, x: tile.x, y: tile.y, rotation: tile.rotation, id: world.nextMachineId + built.length, paidCents: price,
+          ...(elevated ? { elevated: true } : {}),
+        };
       if (under) replaced.set(under.id, last);
       else built.push(last);
     }
@@ -995,7 +1037,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
       ok: true,
       world: {
         ...world,
-        capitalCents: world.capitalCents - lineCost(world, command.tiles, type),
+        capitalCents: world.capitalCents - lineCost(world, command.tiles, type, elevated),
         nextMachineId: world.nextMachineId + built.length,
         machines: [...world.machines.map(machine => replaced.get(machine.id) ?? machine), ...built],
       },
@@ -1008,7 +1050,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
     if (reason) return { ok: false, reason };
     const { type, rotation, x, y } = command;
     const machine: Machine = {
-      type, rotation, x, y, id: world.nextMachineId, paidCents: MACHINES[type].costCents,
+      type, rotation, x, y, id: world.nextMachineId, paidCents: buildCost(command), ...(command.elevated ? { elevated: true } : {}),
     };
     return {
       ok: true,
@@ -1038,7 +1080,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
   if (!machine) return { ok: false, reason: 'missing-machine' };
 
   if (command.kind === 'move') {
-    const reason = checkMove(world, machine, { type: machine.type, x: command.x, y: command.y, rotation: command.rotation });
+    const reason = checkMove(world, machine, { type: machine.type, x: command.x, y: command.y, rotation: command.rotation, elevated: machine.elevated });
     if (reason) return { ok: false, reason };
     const moved = { ...machine, x: command.x, y: command.y, rotation: command.rotation };
     return { ok: true, world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? moved : candidate) }, machine: moved };

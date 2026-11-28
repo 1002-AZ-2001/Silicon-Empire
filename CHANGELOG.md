@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0 — Convoyeurs à l’étage
+
+- **Étage** : le bouton Étage de la barre de construction (touche **E**) fait poser les convoyeurs sur piliers, au niveau supérieur. Ils passent au-dessus des convoyeurs, des tunnels, des répartiteurs, des fusionneurs, des murs et des portes, jamais au-dessus des autres bâtiments ; une machine ne peut pas non plus se construire sous eux. Ils coûtent le double du convoyeur au sol du même niveau (80 €, 240 € ou 600 €) et se tracent, se raccordent, se déplacent et se démolissent comme les autres.
+- **Rampes** (150 € chacune, une tuile) : la rampe montante prend les unités d’un tapis au sol et les monte à l’étage ; la rampe descendante reçoit celles d’un convoyeur de l’étage arrivant par l’arrière et les dépose devant elle, au sol. Elles roulent à la vitesse de l’express. Débloquées avec les tunnels (convoyeurs rapides en Classique, licence Automatisation en Carrière).
+- **Affichage** : l’étage est toujours visible, au-dessus du sol, avec son ombre et ses piliers ; les unités qu’il porte passent par-dessus. Avec Étage activé, un clic choisit d’abord ce qui est à l’étage ; l’inspecteur indique le niveau d’un convoyeur.
+- La sauvegarde v22 enregistre le niveau des convoyeurs. Les sauvegardes v21 sont relues sans changement.
+
 ## 0.21.0 — Convoyeurs souples et quais améliorables
 
 - **Raccordement automatique** : une ligne de convoyeurs peut passer sur des convoyeurs existants. Ceux du même niveau tournent pour suivre la ligne, sans frais ; ceux d’un autre niveau sont remplacés sur place (prix du nouveau moins le remboursement de l’ancien). Les unités transportées restent sur le tapis. Partir du dernier convoyeur d’une ligne suffit donc à la prolonger ou à la faire tourner. Les murs et les machines bloquent toujours le tracé.

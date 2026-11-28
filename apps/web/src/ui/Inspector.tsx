@@ -1,19 +1,19 @@
 import {
   CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, PRODUCTION, ROLE_EFFECTS, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
-  isBelt, isDock, isLineType, recipeOf,
+  isBelt, isConveyor, isDock, isLineType, recipeOf,
   isComponentMachine,
 } from '@silicon-empire/game-data';
 import {
   ROUTER_SIDES, batchTicks, checkRoute, chipsOf, eraOf, layoutAt, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
-  holdCapacity, upgradeUnlocked,
+  buildCost, holdCapacity, upgradeUnlocked,
 } from '@silicon-empire/simulation';
 import { useState } from 'react';
 import { useStore } from 'zustand';
 import { ITEM_ART } from '../art/items';
 import { MACHINE_ART } from '../art/machines';
-import { floorOf, isBuildTool } from '../game/controls';
+import { buildsUpstairs, floorOf, isBuildTool } from '../game/controls';
 import { useI18n } from '../i18n';
 import { MilestoneParts } from './ProgressionPanel';
 import { AnalysisProgress, ResearchParts } from './ResearchPanel';
@@ -318,15 +318,16 @@ function HeadquartersDetails({ world, controls }: { world: World; controls: Work
   );
 }
 
-function LinePreview({ world, line, tool }: {
+function LinePreview({ world, line, tool, elevated }: {
   world: World;
   line: NonNullable<ReturnType<WorkshopControls['store']['getState']>['line']>;
   tool: Tool;
+  elevated: boolean;
 }) {
   const floor = floorOf(tool);
   const type: LineType = isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor';
-  const error = floor ? checkFloor(world, line, floor) : checkLine(world, line, type);
-  const cost = floor ? floorCost(world, line, floor) : lineCost(world, line, type);
+  const error = floor ? checkFloor(world, line, floor) : checkLine(world, line, type, elevated);
+  const cost = floor ? floorCost(world, line, floor) : lineCost(world, line, type, elevated);
   const { t, money } = useI18n();
   return (
     <div className="inspector-detail">
@@ -558,11 +559,13 @@ function Logistics({ world, machine, controls }: { world: World; machine: Machin
 
 /** `world` is the layout shown on the map; `company` the whole company, for what spans every site. */
 export function Inspector({ controls, world, company = world }: { controls: WorkshopControls; world: World; company?: World }) {
-  const { tool, hover, rotation, selectedId, selectedParcel, feedback, line } = useStore(controls.store);
+  const { tool, hover, rotation, selectedId, selectedParcel, feedback, line, upper } = useStore(controls.store);
   const translator = useI18n();
   const { t, money } = translator;
   const selected = world.machines.find(machine => machine.id === selectedId);
-  const pending = isBuildTool(tool) ? { type: tool, x: hover?.x ?? 0, y: hover?.y ?? 0, rotation } : null;
+  const pending = isBuildTool(tool)
+    ? { type: tool, x: hover?.x ?? 0, y: hover?.y ?? 0, rotation, ...(buildsUpstairs({ tool, upper }) ? { elevated: true } : {}) }
+    : null;
   const placement = pending ?? selected;
   const previewError = pending && hover ? checkBuild(world, pending) : null;
   const previewMessage = previewError
@@ -576,7 +579,7 @@ export function Inspector({ controls, world, company = world }: { controls: Work
     <aside className="inspector" aria-labelledby="inspector-heading">
       <h2 id="inspector-heading"><Icon name="target" /> {t.inspector.title}</h2>
 
-      {line && line.length > 1 ? <LinePreview world={world} line={line} tool={tool} /> : placement && definition && footprint ? (
+      {line && line.length > 1 ? <LinePreview world={world} line={line} tool={tool} elevated={buildsUpstairs({ tool, upper })} /> : placement && definition && footprint ? (
         <div className="inspector-detail">
           <MachinePreview placement={placement} />
           <h3>{t.machines[placement.type].name}</h3>
@@ -585,7 +588,8 @@ export function Inspector({ controls, world, company = world }: { controls: Work
             <div><dt>{isBelt(placement.type) ? t.inspector.direction : t.inspector.orientation}</dt><dd>{t.directions[placement.rotation]}</dd></div>
             {selected && <div><dt>{t.inspector.anchor}</dt><dd>{selected.x + 1}, {selected.y + 1}</dd></div>}
             {selected && isDock(selected.type) && <div><dt>{t.production.level}</dt><dd>Mk{selected.level ?? 1}</dd></div>}
-            <div><dt>{selected ? t.inspector.paid : t.inspector.cost}</dt><dd>{money(selected?.paidCents ?? definition.costCents)}</dd></div>
+            {isConveyor(placement.type) && <div><dt>{t.inspector.layer}</dt><dd>{placement.elevated ? t.inspector.upperLayer : t.inspector.groundLayer}</dd></div>}
+            <div><dt>{selected ? t.inspector.paid : t.inspector.cost}</dt><dd>{money(selected?.paidCents ?? buildCost(placement))}</dd></div>
             {pending && definition.capacity > 0 && <div><dt>{t.inspector.capacity}</dt><dd>{t.inspector.units(definition.capacity)}</dd></div>}
             {pending && portsOf(pending).map((port, index) => (
               <div key={index}>

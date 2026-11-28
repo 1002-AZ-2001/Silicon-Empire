@@ -216,6 +216,9 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
       } else if (key === 'p') {
         event.preventDefault();
         controls.togglePause();
+      } else if (key === 'e' && machineUnlocked(simulation.getSnapshot(), 'ramp-up')) {
+        event.preventDefault();
+        controls.toggleUpper();
       } else if (tool) {
         event.preventDefault();
         controls.selectTool(tool);

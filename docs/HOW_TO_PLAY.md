@@ -27,7 +27,7 @@ L’entreprise démarre avec **0 €**. Ouvrir **Banque** et prendre le **prêt 
 
 Un seul convoyeur suffit pour tous les ingrédients : le quai envoie à la machine ce qui lui manque, dans les bonnes proportions.
 
-Pour modifier une ligne, retracez-la par-dessus : les convoyeurs déjà posés tournent pour suivre le nouveau tracé (gratuit) ou changent de niveau (vous payez la différence). Pour croiser une autre ligne, posez une **entrée de tunnel** avant elle et une **sortie de tunnel** après, dans le même sens, à 4 tuiles d’écart au plus.
+Pour modifier une ligne, retracez-la par-dessus : les convoyeurs déjà posés tournent pour suivre le nouveau tracé (gratuit) ou changent de niveau (vous payez la différence). Pour croiser une autre ligne, posez une **entrée de tunnel** avant elle et une **sortie de tunnel** après, dans le même sens, à 4 tuiles d’écart au plus. Ou passez par l’**étage** : une **rampe montante**, des convoyeurs tracés avec **Étage** activé (touche **E**), puis une **rampe descendante** orientée dans le même sens. L’étage passe au-dessus des tapis, des murs et des portes, pas des machines.
 
 ## 4. Commander et vendre
 
@@ -67,4 +67,5 @@ La machine produit, le quai d’expédition vend : le capital monte. Le panneau 
 | Démolir (un clic, ou glisser pour une zone) | X |
 | Déplacer un équipement (clic pour prendre, clic pour poser) | M |
 | Inspecter | I |
+| Construire à l’étage / au sol | E |
 | Raccourcis des outils | 1 à 9 puis 0, dans l’ordre de la barre |

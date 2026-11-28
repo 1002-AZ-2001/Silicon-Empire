@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -794,7 +794,7 @@ const machinesV21 = z.array(machineV21).max(WORKSHOP.columns * WORKSHOP.rows);
 
 /** Version 21 (v0.19.0): routed shipping docks and transfers between sites. */
 const saveV21 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(21),
   ...header,
   world: z.strictObject({
     ...worldV20,
@@ -820,10 +820,31 @@ const saveV21 = z.strictObject({
 function migrateV20(value: unknown): z.input<typeof saveV21> | null {
   const v20 = saveV20.safeParse(value);
   if (!v20.success) return null;
-  return { ...v20.data, version: SAVE_VERSION, world: { ...v20.data.world, transfers: { list: [], nextId: 1, spentCents: 0 } } };
+  return { ...v20.data, version: 21, world: { ...v20.data.world, transfers: { list: [], nextId: 1, spentCents: 0 } } };
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20];
+const worldV21 = saveV21.shape.world.shape;
+const machinesV22 = z.array(machineV21.extend({ elevated: z.literal(true).optional() })).max(WORKSHOP.columns * WORKSHOP.rows);
+
+/** Version 22 (v0.22.0): conveyors on the upper level. */
+const saveV22 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV21,
+    machines: machinesV22,
+    sites: z.array(worldV21.sites.element.extend({ machines: machinesV22 })).max(REGION_IDS.length),
+  }),
+});
+
+/** Nothing stood upstairs before v0.22.0. */
+function migrateV21(value: unknown): z.input<typeof saveV22> | null {
+  const v21 = saveV21.safeParse(value);
+  if (!v21.success) return null;
+  return { ...v21.data, version: SAVE_VERSION };
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -836,7 +857,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV21.safeParse(current);
+  const decoded = saveV22.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

@@ -24,7 +24,7 @@ export type ToolCategory = (typeof TOOL_CATEGORIES)[number];
 const MACHINE_CATEGORIES: Record<ToolCategory, readonly MachineType[]> = {
   logistics: [
     'storage', 'receiving', 'conveyor', 'splitter', 'merger', 'shipping', 'warehouse', 'conveyor-fast', 'conveyor-express',
-    'tunnel-entrance', 'tunnel-exit',
+    'tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down',
   ],
   production: [
     'capacitor-press', 'pcb-etcher', 'coil-winder', 'smt-line', 'ram-fab', 'cpu-fab', 'gpu-fab', 'assembler', 'tester', 'packager', 'lab',
@@ -75,6 +75,7 @@ export function ConstructionBar({ controls, world, onGuide, highlight = null }: 
   highlight?: TutorialTarget;
 }) {
   const tool = useStore(controls.store, state => state.tool);
+  const upper = useStore(controls.store, state => state.upper);
   const { t, money } = useI18n();
   const [category, setCategory] = useState<ToolCategory | 'all'>('all');
   const available = toolsFor(world);
@@ -106,6 +107,11 @@ export function ConstructionBar({ controls, world, onGuide, highlight = null }: 
         <h2 id="construction-heading">{t.construction.title}</h2>
         <div className="construction-help">
           <div className="camera-help"><Icon name="move" /> <span><kbd>ZQSD</kbd> / <kbd>WASD</kbd> {t.construction.pan}</span><span>{t.construction.zoom}</span></div>
+          {machineUnlocked(world, 'ramp-up') && (
+            <button type="button" className="button" aria-pressed={upper} aria-keyshortcuts="E" title={t.construction.upperHint} onClick={controls.toggleUpper}>
+              {t.construction.upper} <kbd>E</kbd>
+            </button>
+          )}
           <button type="button" className="button" onClick={onGuide}>{t.guide.title}</button>
         </div>
       </div>

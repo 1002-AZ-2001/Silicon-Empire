@@ -1,5 +1,5 @@
 import {
-  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, TUNNEL, isBelt, isConveyor, marketOfModel, recipeOf,
+  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, TUNNEL, ELEVATED, isBelt, isConveyor, isRamp, marketOfModel, recipeOf,
 } from '@silicon-empire/game-data';
 import type { Direction, EraId, ItemType, PortDefinition, Recipe, SubsidiaryProduct } from '@silicon-empire/game-data';
 import { addItems, inputRoom, inventoryTotal, mergeInventories, mostStocked } from './inventory';
@@ -20,7 +20,7 @@ import { advanceUtilities, brokenDown, monthlyPowerBill, powerRatio, productionT
 import { regionalMaterialPercent, regionalPayroll, siteView, withSite } from './sites';
 import { placeOf, transferCost, transferTicks } from './transfers';
 import { plantMorale, poolSizeOf, rejectionFor, staffRested } from './rooms';
-import { ROUTER_SIDES, dockSpace, footprintOf, orderCost } from './world';
+import { ROUTER_SIDES, dockSpace, footprintOf, layersOf, orderCost } from './world';
 import type { BeltItem, Ledger, Machine, Placement, ProductionState, RouterState, Tile, World } from './world';
 
 const STEPS: readonly Tile[] = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
@@ -107,9 +107,9 @@ function isRouter(machine: Machine | undefined): machine is Machine & { type: 's
 /** Where a unit leaving `from` towards `direction` goes, given the building on the next tile. */
 function receiverOf(next: Tile, receiver: Machine | undefined, direction: Direction): BeltTarget | null {
   if (!receiver) return null;
-  // Units reach a tunnel exit only through its tunnel.
-  if (receiver.type === 'tunnel-exit') return null;
-  if (isConveyor(receiver.type) || receiver.type === 'tunnel-entrance') {
+  // Units reach a tunnel exit only through its tunnel, and the foot of a ramp down only from above.
+  if (receiver.type === 'tunnel-exit' || receiver.type === 'ramp-down') return null;
+  if (isConveyor(receiver.type) || receiver.type === 'tunnel-entrance' || receiver.type === 'ramp-up') {
     return receiver.rotation === opposite(direction) ? null : { kind: 'belt', id: receiver.id };
   }
   if (receiver.type === 'splitter') return direction === receiver.rotation ? { kind: 'router', id: receiver.id } : null;
@@ -121,21 +121,32 @@ function receiverOf(next: Tile, receiver: Machine | undefined, direction: Direct
   return entry ? { kind: 'stock', id: receiver.id } : null;
 }
 
+/** On the upper level, a unit goes on to another upper conveyor or down a ramp entered from behind. */
+function upperReceiverOf(receiver: Machine | undefined, direction: Direction): BeltTarget | null {
+  if (!receiver) return null;
+  if (isConveyor(receiver.type)) return receiver.rotation === opposite(direction) ? null : { kind: 'belt', id: receiver.id };
+  return receiver.type === 'ramp-down' && receiver.rotation === direction ? { kind: 'belt', id: receiver.id } : null;
+}
+
 function computeLinks(world: Layout): Links {
   const grid = new Map<number, Machine>();
-  const at = (tile: Tile) =>
-    tile.x >= 0 && tile.y >= 0 && tile.x < world.columns && tile.y < world.rows
-      ? grid.get(tile.y * world.columns + tile.x)
-      : undefined;
+  const upperGrid = new Map<number, Machine>();
+  const inside = (tile: Tile) => tile.x >= 0 && tile.y >= 0 && tile.x < world.columns && tile.y < world.rows;
+  const at = (tile: Tile) => inside(tile) ? grid.get(tile.y * world.columns + tile.x) : undefined;
+  const above = (tile: Tile) => inside(tile) ? upperGrid.get(tile.y * world.columns + tile.x) : undefined;
   for (const machine of world.machines) {
     const { x, y, width, height } = footprintOf(machine);
+    const { ground, upper } = layersOf(machine);
     for (let row = y; row < y + height; row++) {
-      for (let column = x; column < x + width; column++) grid.set(row * world.columns + column, machine);
+      for (let column = x; column < x + width; column++) {
+        if (ground) grid.set(row * world.columns + column, machine);
+        if (upper) upperGrid.set(row * world.columns + column, machine);
+      }
     }
   }
-  const targetFrom = (tile: Tile, direction: Direction) => {
+  const targetFrom = (tile: Tile, direction: Direction, upper = false) => {
     const next = neighbour(tile, direction);
-    return receiverOf(next, at(next), direction);
+    return upper ? upperReceiverOf(above(next), direction) : receiverOf(next, at(next), direction);
   };
 
   const feeds = new Map<number, Direction[]>();
@@ -147,10 +158,11 @@ function computeLinks(world: Layout): Links {
   const conveyors = world.machines.flatMap(conveyor => {
     if (!isBelt(conveyor.type)) return [];
     const exit = conveyor.type === 'tunnel-entrance' ? tunnelExit(at, conveyor) : undefined;
+    // Upper conveyors and the top of a ramp up lead on along the upper level.
     const target: BeltTarget | null = conveyor.type === 'tunnel-entrance'
       ? exit ? { kind: 'belt', id: exit.id } : null
-      : targetFrom(conveyor, conveyor.rotation);
-    const speed = isConveyor(conveyor.type) ? CONVEYOR_SPEEDS[conveyor.type] : TUNNEL.speed;
+      : targetFrom(conveyor, conveyor.rotation, conveyor.elevated === true || conveyor.type === 'ramp-up');
+    const speed = isConveyor(conveyor.type) ? CONVEYOR_SPEEDS[conveyor.type] : isRamp(conveyor.type) ? ELEVATED.rampSpeed : TUNNEL.speed;
     feed(target, conveyor.rotation);
     speeds.set(conveyor.id, speed);
     return [{ id: conveyor.id, speed, target }];
@@ -274,12 +286,15 @@ export function linksOf(world: Layout): Links {
 }
 
 /** Target of a conveyor that would be placed at `tile` facing `direction`, used to preview connections. */
-export function previewTarget(world: World, tile: Tile, direction: Direction): BeltTarget | null {
+export function previewTarget(world: World, tile: Tile, direction: Direction, elevated = false): BeltTarget | null {
   const next = neighbour(tile, direction);
-  return receiverOf(next, world.machines.find(machine => {
+  const here = world.machines.filter(machine => {
     const { x, y, width, height } = footprintOf(machine);
     return next.x >= x && next.x < x + width && next.y >= y && next.y < y + height;
-  }), direction);
+  });
+  return elevated
+    ? upperReceiverOf(here.find(machine => layersOf(machine).upper), direction)
+    : receiverOf(next, here.find(machine => layersOf(machine).ground), direction);
 }
 
 /** Whether a machine fed through an input port takes one more unit of `item`. */
@@ -765,7 +780,8 @@ export function portConnections(world: World, machine: Machine): (WorldPort & { 
   return portsOf(machine).map(port => {
     const next = neighbour(port.tile, port.side);
     const conveyor = world.machines.find(candidate =>
-      isBelt(candidate.type) && candidate.type !== 'tunnel-exit' && candidate.x === next.x && candidate.y === next.y);
+      isBelt(candidate.type) && layersOf(candidate).ground && candidate.type !== 'tunnel-exit' && candidate.type !== 'ramp-down' &&
+      candidate.x === next.x && candidate.y === next.y);
     const connected = port.kind === 'input'
       ? conveyor?.rotation === opposite(port.side)
       : conveyor !== undefined && links.outputs.some(output => output.id === machine.id && output.belt === conveyor.id);

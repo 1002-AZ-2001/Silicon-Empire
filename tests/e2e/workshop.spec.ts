@@ -289,6 +289,41 @@ test('améliore un quai en Mk2, relie un tunnel et raccorde une ligne à un conv
   await expect(equipment(page)).toHaveText('8');
 });
 
+test('fait passer une ligne à l’étage au-dessus d’un convoyeur, entre deux rampes', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Passerelle');
+  await page.getByRole('button', { name: /^Rampe ↑/ }).click();
+  await clickTile(page, 32, 34);
+  await page.getByRole('button', { name: /^Convoyeur/ }).first().click();
+  const drag = async (from: [number, number], to: [number, number]) => {
+    const a = await tileAtCenterZoom(page, ...from);
+    const b = await tileAtCenterZoom(page, ...to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag([29, 32], [35, 32]);
+  await expect(equipment(page)).toHaveText('8');
+  const upper = page.getByRole('button', { name: /^Étage/ });
+  await page.keyboard.press('e');
+  await expect(upper).toHaveAttribute('aria-pressed', 'true');
+  const before = await capital(page).innerText();
+  await drag([32, 33], [32, 31]);
+  await expect(page.getByText(`3 convoyeurs construits pour ${euros(240)}.`)).toBeVisible();
+  await expect(capital(page)).not.toHaveText(before);
+  await page.getByRole('button', { name: /^Rampe ↓/ }).click();
+  await clickTile(page, 32, 30);
+  await expect(equipment(page)).toHaveText('12');
+  await page.keyboard.press('i');
+  await clickTile(page, 32, 32);
+  await expect(inspector(page).locator('.machine-stats').first()).toContainText('NiveauÉtage');
+  await upper.click();
+  await clickTile(page, 32, 32);
+  await expect(inspector(page).locator('.machine-stats').first()).toContainText('SensEst');
+  await expect(inspector(page).locator('.machine-stats').first()).toContainText('NiveauSol');
+});
+
 test('restaure après rechargement et conserve les sauvegardes d’ateliers distincts', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Atelier des Pins');

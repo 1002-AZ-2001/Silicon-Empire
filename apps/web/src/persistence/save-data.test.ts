@@ -504,7 +504,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.transfers;
     delete plain.world.transfers;
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(21);
+    expect(SAVE_VERSION).toBe(22);
   });
 });
 
@@ -615,5 +615,17 @@ describe('transferts entre sites dans la sauvegarde', () => {
     const forged = JSON.parse(JSON.stringify(saved));
     forged.world.machines.at(-1).route.to = 'india';
     expect(decodeSave(forged)).toBeNull();
+  });
+});
+
+describe('étage dans la sauvegarde', () => {
+  it('garde les convoyeurs à l’étage et relit une sauvegarde v21', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build', type: 'ramp-up', x: 20, y: 20, rotation: 0 });
+    world = run(world, { kind: 'build-line', tiles: [{ x: 20, y: 19, rotation: 0 }, { x: 20, y: 18, rotation: 0 }], elevated: true });
+    const upstairs: SaveRecord = { ...record, world };
+    expect(decodeSave(JSON.parse(JSON.stringify(upstairs)))).toEqual(upstairs);
+    expect(decodeSave({ ...JSON.parse(JSON.stringify(upstairs)), version: 21 })).toBeNull();
+    const v21 = JSON.parse(JSON.stringify({ ...record, version: 21 }));
+    expect(decodeSave(v21)).toEqual(record);
   });
 });
