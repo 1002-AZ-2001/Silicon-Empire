@@ -1,14 +1,14 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  ABROAD, CALENDAR, COMPETITION, TRANSFER, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isConveyor, recipeOf, sameDesign,
+  ABROAD, CALENDAR, COMPETITION, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, recipeOf, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ResearchId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
 import type { Inventory } from './inventory';
 import { chipsOf, createProgress, eraOf, milestoneAvailable, milestoneDone, modelUnlocked, orderableItems, rewardsEarned, unlockedMachines } from './progress';
 import type { Progress } from './progress';
-import { NO_RESEARCH, capacityOf, researchAvailable, researchPartsDone, upgradeUnlocked } from './research';
+import { NO_RESEARCH, holdCapacity, researchAvailable, researchPartsDone, upgradeUnlocked } from './research';
 import type { ResearchState } from './research';
 import { salesAccounts, validSaleTerms } from './sales';
 import { candidatesFor, postAccepts } from './staff';
@@ -281,7 +281,8 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     if (machines.get(id)?.type !== 'receiving' || !orderable.has(delivery.item) ||
       delivery.dueTick <= world.tick || delivery.dueTick - world.tick > lead) return null;
     const units = (reserved.get(id) ?? 0) + PURCHASE.lotSize;
-    if (inventoryTotal(world.stocks[id] ?? {}) + units > capacityOf(world.progress, world.research, 'receiving')) return null;
+    const dock = machines.get(id);
+    if (!dock || inventoryTotal(world.stocks[id] ?? {}) + units > holdCapacity(world.progress, world.research, dock)) return null;
     reserved.set(id, units);
   }
 
@@ -293,7 +294,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress));
     if (recipe) {
       if (!fitsInputStock(recipe, stock)) return null;
-    } else if (total > (machine.type === 'shipping' && machine.route ? TRANSFER.dockCapacity : capacityOf(world.progress, world.research, machine.type))) {
+    } else if (total > holdCapacity(world.progress, world.research, machine)) {
       return null;
     }
     held = mergeInventories(held, stock);
@@ -320,7 +321,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
 
   for (const [id, belt] of Object.entries(world.belts)) {
     const type = machines.get(id)?.type;
-    if (!type || !isConveyor(type) || belt.length === 0) return null;
+    if (!type || !isBelt(type) || belt.length === 0) return null;
     let ahead: number | null = null;
     for (const unit of belt) {
       if (ids.items.has(unit.id) || unit.id >= world.nextItemId) return null;

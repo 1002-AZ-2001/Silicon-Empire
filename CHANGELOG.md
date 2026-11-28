@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0 — Convoyeurs souples et quais améliorables
+
+- **Raccordement automatique** : une ligne de convoyeurs peut passer sur des convoyeurs existants. Ceux du même niveau tournent pour suivre la ligne, sans frais ; ceux d’un autre niveau sont remplacés sur place (prix du nouveau moins le remboursement de l’ancien). Les unités transportées restent sur le tapis. Partir du dernier convoyeur d’une ligne suffit donc à la prolonger ou à la faire tourner. Les murs et les machines bloquent toujours le tracé.
+- **Tunnels** : une entrée et une sortie de tunnel (250 € chacune, logistique) font passer les unités sous tout ce qui se trouve entre elles, jusqu’à 4 tuiles, à la vitesse de l’express. L’entrée se relie à la première sortie orientée dans le même sens ; une autre entrée dans le même sens arrête la recherche. Une sortie ne reçoit rien de l’extérieur. Débloqués avec les convoyeurs rapides (Classique) ou la licence Automatisation (Carrière) ; une croix rouge signale une entrée sans sortie à portée.
+- **Quais Mk2 et Mk3** : le quai de réception (2 100 € puis 4 200 €) gagne une sortie de plus à chaque niveau et deux puis quatre fois sa place (100, 200, 400 unités, recherche du grand quai comprise). Le quai d’expédition (800 € puis 1 600 €) gagne une entrée de plus et rassemble deux puis quatre fois plus d’unités pour une route (40, 80, 160). L’inspecteur montre le niveau et le bouton d’amélioration. Disponibles avec l’Automatisation et la Robotique en carrière, avec la recherche du grand quai puis l’automatisation avancée en Classique.
+- Pas de changement de format de sauvegarde (v21). Une sauvegarde qui contient des tunnels ou des quais améliorés ne s’ouvre pas dans une version antérieure.
+- Prochaine version : convoyeurs sur un étage au-dessus, avec rampes.
+
 ## 0.20.0 — Édition de l’usine
 
 - **Démolition en zone** : avec l’outil Démolir, maintenir le clic gauche et glisser trace un rectangle. Tous les équipements qu’il touche sont démolis en une seule confirmation, qui indique leur nombre, le remboursement total et les unités perdues. Un clic simple démolit toujours un seul équipement. La démolition est refusée en bloc si l’un d’eux ne peut pas l’être (quai qui attend une livraison).

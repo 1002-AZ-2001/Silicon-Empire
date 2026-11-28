@@ -1,13 +1,13 @@
 import {
-  CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, TRANSFER, TRANSPORT_MODES, MACHINES, POWER_SOURCES, PRODUCTION, ROLE_EFFECTS, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isConveyor, isFurniture,
-  isLineType, recipeOf,
+  CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, PRODUCTION, ROLE_EFFECTS, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
+  isBelt, isDock, isLineType, recipeOf,
   isComponentMachine,
 } from '@silicon-empire/game-data';
 import {
   ROUTER_SIDES, batchTicks, checkRoute, chipsOf, eraOf, layoutAt, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
-  upgradeUnlocked,
+  holdCapacity, upgradeUnlocked,
 } from '@silicon-empire/simulation';
 import { useState } from 'react';
 import { useStore } from 'zustand';
@@ -154,7 +154,8 @@ function UpgradeButton({ world, machine, controls }: { world: World; machine: Ma
       <button type="button" className="button button-primary" disabled={world.capitalCents < cost} onClick={() => controls.upgrade(machine.id)}>
         {t.production.upgradeTo(level, money(cost))}
       </button>
-      <p className="order-hint">{level === 2 ? t.production.upgradeHint : t.production.upgradeHint3}</p>
+      <p className="order-hint">{isDock(machine.type) ? t.production.dockUpgradeHint(level)
+        : level === 2 ? t.production.upgradeHint : t.production.upgradeHint3}</p>
     </div>
   );
 }
@@ -325,7 +326,7 @@ function LinePreview({ world, line, tool }: {
   const floor = floorOf(tool);
   const type: LineType = isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor';
   const error = floor ? checkFloor(world, line, floor) : checkLine(world, line, type);
-  const cost = floor ? floorCost(world, line, floor) : lineCost(line.length, type);
+  const cost = floor ? floorCost(world, line, floor) : lineCost(world, line, type);
   const { t, money } = useI18n();
   return (
     <div className="inspector-detail">
@@ -384,7 +385,7 @@ function RouteForm({ controls, company, world, dock }: { controls: WorkshopContr
     <div className="room-details">
       <h4 className="inspector-subtitle">{t.routes.title}</h4>
       <p className="order-hint">{dock.route ? t.routes.current(placeName(dock.route.to), dock.route.dockId) : t.routes.none}</p>
-      {dock.route && <p className="placement-status">{t.routes.gathered(gathered, TRANSFER.dockCapacity)}</p>}
+      {dock.route && <p className="placement-status">{t.routes.gathered(gathered, holdCapacity(world.progress, world.research, dock))}</p>}
       <label className="order-form">
         <span>{t.routes.to}</span>
         <select value={to} onChange={event => setTo(event.target.value as Place)}>
@@ -518,7 +519,7 @@ function OrderForm({ controls, world, dock }: { controls: WorkshopControls; worl
 function Logistics({ world, machine, controls }: { world: World; machine: Machine; controls: WorkshopControls }) {
   const definition = MACHINES[machine.type];
   const { t } = useI18n();
-  if (isConveyor(machine.type)) {
+  if (isBelt(machine.type)) {
     const belt = world.belts[machine.id] ?? [];
     const target = beltTarget(world, machine.id);
     const receiver = target && world.machines.find(candidate => candidate.id === target.id);
@@ -542,7 +543,7 @@ function Logistics({ world, machine, controls }: { world: World; machine: Machin
   return (
     <>
       <dl className="machine-stats logistics-stats">
-        <div><dt>{t.inspector.stock}</dt><dd aria-label={t.inspector.stock}>{inventoryTotal(stock)} / {definition.capacity}</dd></div>
+        <div><dt>{t.inspector.stock}</dt><dd aria-label={t.inspector.stock}>{inventoryTotal(stock)} / {holdCapacity(world.progress, world.research, machine)}</dd></div>
         {portConnections(world, machine).map((port, index) => (
           <div key={index}>
             <dt>{port.kind === 'input' ? t.inspector.input : t.inspector.output}</dt>
@@ -581,8 +582,9 @@ export function Inspector({ controls, world, company = world }: { controls: Work
           <h3>{t.machines[placement.type].name}</h3>
           <dl className="machine-stats">
             <div><dt>{t.inspector.footprint}</dt><dd>{footprint.width} × {footprint.height}</dd></div>
-            <div><dt>{isConveyor(placement.type) ? t.inspector.direction : t.inspector.orientation}</dt><dd>{t.directions[placement.rotation]}</dd></div>
+            <div><dt>{isBelt(placement.type) ? t.inspector.direction : t.inspector.orientation}</dt><dd>{t.directions[placement.rotation]}</dd></div>
             {selected && <div><dt>{t.inspector.anchor}</dt><dd>{selected.x + 1}, {selected.y + 1}</dd></div>}
+            {selected && isDock(selected.type) && <div><dt>{t.production.level}</dt><dd>Mk{selected.level ?? 1}</dd></div>}
             <div><dt>{selected ? t.inspector.paid : t.inspector.cost}</dt><dd>{money(selected?.paidCents ?? definition.costCents)}</dd></div>
             {pending && definition.capacity > 0 && <div><dt>{t.inspector.capacity}</dt><dd>{t.inspector.units(definition.capacity)}</dd></div>}
             {pending && portsOf(pending).map((port, index) => (
@@ -601,6 +603,7 @@ export function Inspector({ controls, world, company = world }: { controls: Work
             </p>
           )}
           {selected && <Logistics world={world} machine={selected} controls={controls} />}
+          {selected && isDock(selected.type) && <UpgradeButton world={world} machine={selected} controls={controls} />}
           {selected?.type === 'receiving' && <OrderForm controls={controls} world={world} dock={selected} />}
           {selected?.type === 'receiving' && <RestockForm controls={controls} world={world} dock={selected} />}
           {selected?.type === 'splitter' && <FilterForm controls={controls} splitter={selected} />}

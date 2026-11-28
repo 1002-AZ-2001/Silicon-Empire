@@ -1,5 +1,5 @@
-import { MACHINES, RESEARCH, RESEARCH_IDS, UPGRADE_COSTS } from '@silicon-empire/game-data';
-import type { ItemType, MachineType, Recipe, ResearchId, UpgradeLevel } from '@silicon-empire/game-data';
+import { DOCK_CAPACITY_FACTOR, MACHINES, RESEARCH, RESEARCH_IDS, TRANSFER, UPGRADE_COSTS, isDock } from '@silicon-empire/game-data';
+import type { ItemType, MachineLevel, MachineType, Recipe, ResearchId, UpgradeLevel } from '@silicon-empire/game-data';
 import type { Inventory } from './inventory';
 import type { Progress } from './progress';
 
@@ -56,7 +56,8 @@ export function researchMachines(progress: Progress, research: ResearchState): M
 
 /**
  * Whether a machine can be upgraded to `level`. Sandbox: always. Career: the automation licence for Mk2,
- * robotics for Mk3. Classic: a research project per machine for Mk2, advanced automation for Mk3.
+ * robotics for Mk3. Classic: a research project per machine for Mk2 (the larger dock for both docks),
+ * advanced automation for Mk3.
  */
 export function upgradeUnlocked(progress: Progress, research: ResearchState, machine: MachineType, level: UpgradeLevel = 2): boolean {
   if (!UPGRADE_COSTS[machine]) return false;
@@ -64,7 +65,8 @@ export function upgradeUnlocked(progress: Progress, research: ResearchState, mac
   if (progress.career) return progress.career.technologies.includes(level === 2 ? 'automation' : 'robotics');
   const mk2 = RESEARCH_IDS.some(id => {
     const { effect } = RESEARCH[id];
-    return effect.kind === 'upgrade' && effect.machine === machine && researched(progress, research, id);
+    return (isDock(machine) ? effect.kind === 'dock-capacity' : effect.kind === 'upgrade' && effect.machine === machine) &&
+      researched(progress, research, id);
   });
   if (level === 2) return mk2;
   return mk2 && RESEARCH_IDS.some(id => RESEARCH[id].effect.kind === 'mk3' && researched(progress, research, id));
@@ -77,6 +79,18 @@ export function capacityOf(progress: Progress, research: ResearchState, type: Ma
     const { effect } = RESEARCH[id];
     return effect.kind === 'dock-capacity' && researched(progress, research, id) ? Math.max(capacity, effect.capacity) : capacity;
   }, MACHINES.receiving.capacity);
+}
+
+/**
+ * Units a building holds: its capacity, multiplied by the level of a dock. A shipping dock with a route
+ * gathers its next shipment instead of selling.
+ */
+export function holdCapacity(
+  progress: Progress, research: ResearchState, machine: { readonly type: MachineType; readonly level?: MachineLevel; readonly route?: unknown },
+): number {
+  const factor = isDock(machine.type) ? DOCK_CAPACITY_FACTOR[machine.level ?? 1] : 1;
+  if (machine.type === 'shipping' && machine.route) return TRANSFER.dockCapacity * factor;
+  return capacityOf(progress, research, machine.type) * factor;
 }
 
 /** Rejection rhythm of a recipe once quality research is done. */

@@ -37,6 +37,8 @@ export const de: Messages = {
     'ram-fab': { name: 'Speicherfabrik', short: 'RAM-Fab' },
     'cpu-fab': { name: 'Prozessorfabrik', short: 'CPU-Fab' },
     'gpu-fab': { name: 'Grafikchipfabrik', short: 'GPU-Fab' },
+    'tunnel-entrance': { name: 'Tunneleingang', short: 'Tunnel rein' },
+    'tunnel-exit': { name: 'Tunnelausgang', short: 'Tunnel raus' },
   },
   items: {
     'cpu-8c': 'Prozessor K8 mit 8 Kernen',
@@ -402,6 +404,9 @@ export const de: Messages = {
     level: 'Stufe',
     upgrade: (price: string) => `Auf Mk2 verbessern · ${price}`,
     upgradeHint: 'Fertigt doppelt so schnell.',
+    dockUpgradeHint: (level: number) => level === 2
+      ? 'Fügt einen Anschluss hinzu und verdoppelt den Platz des Docks.'
+      : 'Fügt einen dritten Anschluss hinzu und vervierfacht den ursprünglichen Platz.',
     upgradeTo: (level: number, price: string) => `Auf Mk${level} aufrüsten · ${price}`,
     upgradeHint3: 'Dreimal so schnell wie Mk1, nutzt sich halb so schnell ab, braucht aber doppelt so viel Strom.',
     operator: 'Bediener',

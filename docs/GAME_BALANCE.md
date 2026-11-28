@@ -10,6 +10,20 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Convoyeurs souples et quais v0.21.0
+
+| Quai | Mk1 | Mk2 | Mk3 |
+|---|---:|---:|---:|
+| Réception : sorties | 1 | 2 | 3 |
+| Réception : place (sans / avec grand quai) | 100 / 200 | 200 / 400 | 400 / 800 |
+| Expédition : entrées | 1 | 2 | 3 |
+| Expédition : unités rassemblées pour une route | 40 | 80 | 160 |
+| Prix de l’amélioration (réception / expédition) | — | 2 100 € / 800 € | 4 200 € / 1 600 € |
+
+- Amélioration : la moitié du prix du quai pour Mk2, son prix pour Mk3.
+- Tunnel : 250 € par extrémité (le prix d’environ 6 tuiles de convoyeur simple) pour franchir jusqu’à 4 tuiles ; vitesse de l’express pour ne jamais ralentir une ligne.
+- Remplacement d’un convoyeur par un autre niveau : prix neuf moins la moitié du prix payé, comme une démolition suivie d’une construction, mais sans perdre les unités.
+
 ## Édition de l’usine v0.20.0
 
 - Démolition en zone : chaque équipement rembourse comme une démolition seule (la moitié du prix payé) ; les unités qu’il contient sont mises au rebut.

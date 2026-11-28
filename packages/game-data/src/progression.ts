@@ -65,7 +65,7 @@ export const MILESTONES: Readonly<Record<MilestoneId, Milestone>> = {
   'fast-belts': {
     tier: 2,
     cost: { 'pc-office-packaged': 20 },
-    unlocks: { machines: ['conveyor-fast'], items: [] },
+    unlocks: { machines: ['conveyor-fast', 'tunnel-entrance', 'tunnel-exit'], items: [] },
     rewardCents: 1_200_000,
   },
   'regional-grant': {

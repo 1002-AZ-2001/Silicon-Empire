@@ -37,6 +37,8 @@ export const es: Messages = {
     'ram-fab': { name: 'Fundición de memoria', short: 'Fundición RAM' },
     'cpu-fab': { name: 'Fundición de procesadores', short: 'Fundición CPU' },
     'gpu-fab': { name: 'Fundición de chips gráficos', short: 'Fundición GPU' },
+    'tunnel-entrance': { name: 'Entrada de túnel', short: 'Entrada túnel' },
+    'tunnel-exit': { name: 'Salida de túnel', short: 'Salida túnel' },
   },
   items: {
     'cpu-8c': 'Procesador K8 de 8 núcleos',
@@ -402,6 +404,9 @@ export const es: Messages = {
     level: 'Nivel',
     upgrade: (price: string) => `Mejorar a Mk2 · ${price}`,
     upgradeHint: 'Fabrica el doble de rápido.',
+    dockUpgradeHint: (level: number) => level === 2
+      ? 'Añade un puerto y duplica el espacio del muelle.'
+      : 'Añade un tercer puerto y cuadruplica el espacio original del muelle.',
     upgradeTo: (level: number, price: string) => `Mejorar a Mk${level} · ${price}`,
     upgradeHint3: 'Tres veces más rápida que Mk1, se desgasta la mitad, pero consume el doble.',
     operator: 'Operario',

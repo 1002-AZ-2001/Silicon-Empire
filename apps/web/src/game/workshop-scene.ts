@@ -1,4 +1,4 @@
-import { CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, LAND, MACHINE_TYPES, TIME, WORKSHOP, isConveyor, isLineType, recipeOf } from '@silicon-empire/game-data';
+import { CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, LAND, MACHINE_TYPES, TIME, WORKSHOP, isBelt, isConveyor, isLineType, recipeOf } from '@silicon-empire/game-data';
 import type { ConveyorType } from '@silicon-empire/game-data';
 import {
   checkBuild, checkCables, checkMove, checkFloor, checkLine, fitsMap, siteOf, siteView, footprintOf, linksOf, machineAt, neighbour, portsOf, previewTarget, productionStatus,
@@ -511,7 +511,10 @@ export class WorkshopScene extends Phaser.Scene {
         sprite.setTexture(`${machine.type}${turn ? '-turn' : ''}-belt`, this.beltFrame(machine.type));
         if (turn) sprite.setFlipX(entry === (machine.rotation + 3) % 4);
         this.belts.push({ sprite, type: machine.type });
-        if (!links.conveyors.find(conveyor => conveyor.id === machine.id)?.target) this.drawDeadEnd(this.alerts, machine);
+      }
+      // A belt that leads nowhere; for a tunnel entrance, no exit in range.
+      if (isBelt(machine.type) && !links.conveyors.find(conveyor => conveyor.id === machine.id)?.target) {
+        this.drawDeadEnd(this.alerts, machine);
       }
       this.equipment.add(sprite);
       for (const port of portsOf(machine)) this.drawPort(this.ports, port);

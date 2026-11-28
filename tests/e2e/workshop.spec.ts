@@ -248,6 +248,47 @@ test('démolit plusieurs équipements d’un glissé et déplace une machine san
   await expect(orientation(page)).toHaveText('Est');
 });
 
+test('améliore un quai en Mk2, relie un tunnel et raccorde une ligne à un convoyeur existant', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Logistique');
+  await page.getByRole('button', { name: /^Réception/ }).click();
+  await clickTile(page, 30, 32);
+  await page.keyboard.press('Escape');
+  await clickTile(page, 30, 32);
+  const stats = inspector(page).locator('.machine-stats');
+  await expect(stats.first()).toContainText('NiveauMk1');
+  await expect(inspector(page).getByLabel('Stock')).toHaveText('0 / 100');
+  await inspector(page).getByRole('button', { name: `Améliorer en Mk2 · ${euros(2_100)}` }).click();
+  await expect(capital(page)).toHaveText(euros(25_000 - 4_200 - 2_100));
+  await expect(inspector(page).getByLabel('Stock')).toHaveText('0 / 200');
+  await expect(inspector(page).getByText('Sortie', { exact: true })).toHaveCount(2);
+
+  await page.getByRole('button', { name: /^Entrée tunnel/ }).click();
+  await clickTile(page, 36, 34);
+  await page.getByRole('button', { name: /^Sortie tunnel/ }).click();
+  await clickTile(page, 36, 31);
+  await page.keyboard.press('Escape');
+  await clickTile(page, 36, 34);
+  await expect(inspector(page).locator('.logistics-stats')).toContainText('DestinationSortie de tunnel');
+
+  await page.getByRole('button', { name: /^Convoyeur/ }).first().click();
+  const drag = async (from: [number, number], to: [number, number]) => {
+    const a = await tileAtCenterZoom(page, ...from);
+    const b = await tileAtCenterZoom(page, ...to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 6 });
+  };
+  await drag([38, 28], [40, 28]);
+  await page.mouse.up();
+  await expect(equipment(page)).toHaveText('6');
+  // Starting on the last conveyor turns it and only prices the new tiles.
+  await drag([40, 28], [40, 30]);
+  await expect(inspector(page).getByLabel('Coût du tracé')).toHaveText(euros(80));
+  await page.mouse.up();
+  await expect(equipment(page)).toHaveText('8');
+});
+
 test('restaure après rechargement et conserve les sauvegardes d’ateliers distincts', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Atelier des Pins');

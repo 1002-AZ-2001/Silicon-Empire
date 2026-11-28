@@ -27,6 +27,8 @@ L’entreprise démarre avec **0 €**. Ouvrir **Banque** et prendre le **prêt 
 
 Un seul convoyeur suffit pour tous les ingrédients : le quai envoie à la machine ce qui lui manque, dans les bonnes proportions.
 
+Pour modifier une ligne, retracez-la par-dessus : les convoyeurs déjà posés tournent pour suivre le nouveau tracé (gratuit) ou changent de niveau (vous payez la différence). Pour croiser une autre ligne, posez une **entrée de tunnel** avant elle et une **sortie de tunnel** après, dans le même sens, à 4 tuiles d’écart au plus.
+
 ## 4. Commander et vendre
 
 Ouvrir **Boutique**, ajouter des lots de 10 matières premières au panier, choisir le quai de réception, puis **Commander**. Circuit Direct livre tout de suite ; Relais Fret coûte 15 % de moins mais livre en 90 secondes. Dès 5 lots d’un même produit, la boutique accorde une remise.
@@ -43,6 +45,7 @@ La machine produit, le quai d’expédition vend : le capital monte. Le panneau 
 - **Puces maison** : la licence **Semi-conducteurs** ouvre trois fonderies (mémoire, processeurs, puces graphiques) alimentées en wafers et en substrats. Vendez les puces au grossiste, ou cochez-les dans Technologies pour qu’elles remplacent les pièces achetées dans vos PC.
 - **Concurrence** : des rivaux vendent sur les mêmes marchés. Vendre beaucoup d’un même produit fait baisser son prix ; un marché délaissé devient plus cher. Le panneau montre la demande, l’offre des rivaux, votre part et l’indice de prix.
 - **Monde** : la licence **Expansion internationale** (100 000 €) permet d’acheter une usine dans chaque autre région. Choisir son produit, puis la vendre sur place, l’envoyer au grossiste de l’atelier ou l’envoyer à un quai de réception, par bateau (lent, bon marché) ou par avion (rapide, cher). Une usine dont le mois n’est pas payé reste à l’arrêt.
+- **Quais Mk2 et Mk3** : avec l’Automatisation puis la Robotique, un quai de réception gagne une sortie et double sa place à chaque niveau ; un quai d’expédition gagne une entrée et rassemble deux fois plus d’unités pour une route.
 - **Personnel** : embaucher des opérateurs et les affecter aux machines de PC pour accélérer les lots.
 - **Pièces** : murs, portes et mobilier créent des salles de repos, des bureaux ou des salles blanches aux effets utiles. Des **plantes vertes** dans un bureau ou une salle de repos remontent le moral à chaque paie.
 - **Terrain** : cliquer une parcelle « À vendre » voisine pour l’acheter et agrandir l’atelier.

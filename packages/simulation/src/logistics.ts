@@ -1,5 +1,5 @@
 import {
-  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, isConveyor, marketOfModel, recipeOf,
+  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, TUNNEL, isBelt, isConveyor, marketOfModel, recipeOf,
 } from '@silicon-empire/game-data';
 import type { Direction, EraId, ItemType, PortDefinition, Recipe, SubsidiaryProduct } from '@silicon-empire/game-data';
 import { addItems, inputRoom, inventoryTotal, mergeInventories, mostStocked } from './inventory';
@@ -7,7 +7,7 @@ import type { Inventory } from './inventory';
 import { chipsOf, eraOf, milestoneDone, stillNeeded } from './progress';
 import type { Progress } from './progress';
 import { LEVELS, RESEARCH, ROLE_EFFECTS, WEAR } from '@silicon-empire/game-data';
-import { capacityOf, researchPartsDone, researchStillNeeded } from './research';
+import { holdCapacity, researchPartsDone, researchStillNeeded } from './research';
 import type { ResearchState } from './research';
 import { acceptsSale } from './sales';
 import { advanceAbroad, marketOfProduct } from './abroad';
@@ -43,10 +43,11 @@ export interface WorldPort {
 }
 
 /** Ports of a placed machine, rotated with it. Rotation turns the footprint clockwise around its centre. */
-export function portsOf(placement: Placement & Pick<Machine, 'model'>): WorldPort[] {
+export function portsOf(placement: Placement & Pick<Machine, 'model' | 'level'>): WorldPort[] {
   const definition = MACHINES[placement.type];
   const rejects = recipeOf(placement.type, placement.model)?.rejection;
-  return definition.ports.filter(port => port.kind !== 'reject' || rejects).map(port => {
+  const level = placement.level ?? 1;
+  return definition.ports.filter(port => (port.kind !== 'reject' || rejects) && (port.level ?? 1) <= level).map(port => {
     let width: number = definition.width;
     let height: number = definition.height;
     let x = port.side === 1 ? width - 1 : port.side === 3 ? 0 : port.offset;
@@ -106,7 +107,9 @@ function isRouter(machine: Machine | undefined): machine is Machine & { type: 's
 /** Where a unit leaving `from` towards `direction` goes, given the building on the next tile. */
 function receiverOf(next: Tile, receiver: Machine | undefined, direction: Direction): BeltTarget | null {
   if (!receiver) return null;
-  if (isConveyor(receiver.type)) {
+  // Units reach a tunnel exit only through its tunnel.
+  if (receiver.type === 'tunnel-exit') return null;
+  if (isConveyor(receiver.type) || receiver.type === 'tunnel-entrance') {
     return receiver.rotation === opposite(direction) ? null : { kind: 'belt', id: receiver.id };
   }
   if (receiver.type === 'splitter') return direction === receiver.rotation ? { kind: 'router', id: receiver.id } : null;
@@ -142,9 +145,12 @@ function computeLinks(world: Layout): Links {
 
   const speeds = new Map<number, number>();
   const conveyors = world.machines.flatMap(conveyor => {
-    if (!isConveyor(conveyor.type)) return [];
-    const target = targetFrom(conveyor, conveyor.rotation);
-    const speed = CONVEYOR_SPEEDS[conveyor.type];
+    if (!isBelt(conveyor.type)) return [];
+    const exit = conveyor.type === 'tunnel-entrance' ? tunnelExit(at, conveyor) : undefined;
+    const target: BeltTarget | null = conveyor.type === 'tunnel-entrance'
+      ? exit ? { kind: 'belt', id: exit.id } : null
+      : targetFrom(conveyor, conveyor.rotation);
+    const speed = isConveyor(conveyor.type) ? CONVEYOR_SPEEDS[conveyor.type] : TUNNEL.speed;
     feed(target, conveyor.rotation);
     speeds.set(conveyor.id, speed);
     return [{ id: conveyor.id, speed, target }];
@@ -186,6 +192,25 @@ function computeLinks(world: Layout): Links {
   });
 
   return { conveyors, outputs, routers, producers, feeds, speeds };
+}
+
+/** Exit a tunnel entrance leads to: the first exit facing its way, at most `TUNNEL.maxGap` tiles beyond it. */
+function tunnelExit(at: (tile: Tile) => Machine | undefined, entrance: Machine): Machine | undefined {
+  let tile: Tile = entrance;
+  for (let distance = 1; distance <= TUNNEL.maxGap + 1; distance++) {
+    tile = neighbour(tile, entrance.rotation);
+    const found = at(tile);
+    if (found?.rotation !== entrance.rotation) continue;
+    if (found.type === 'tunnel-exit') return found;
+    if (found.type === 'tunnel-entrance') return undefined;
+  }
+  return undefined;
+}
+
+/** Exit linked to a tunnel entrance, if any. */
+export function tunnelExitOf(world: Layout, id: number): Machine | undefined {
+  const target = linksOf(world).conveyors.find(conveyor => conveyor.id === id)?.target;
+  return target?.kind === 'belt' ? world.machines.find(machine => machine.id === target.id && machine.type === 'tunnel-exit') : undefined;
 }
 
 /** Conveyors from an output belt to the place its units end up, and that place if it is a machine stock. */
@@ -267,7 +292,7 @@ export function canReceive(
   if (!machine) return false;
   if (machine.type === 'headquarters') return stillNeeded(world.progress, item) > 0;
   // A routed shipping dock gathers any unit for its next shipment.
-  if (machine.type === 'shipping' && machine.route) return TRANSFER.dockCapacity - inventoryTotal(world.stocks[id] ?? {}) > 0;
+  if (machine.type === 'shipping' && machine.route) return holdCapacity(world.progress, world.research, machine) - inventoryTotal(world.stocks[id] ?? {}) > 0;
   if (machine.type === 'shipping') {
     return acceptsSale(world.sales, item) || (world.progress.career !== undefined && marketPrice(item) !== undefined);
   }
@@ -275,7 +300,7 @@ export function canReceive(
   const stock = world.stocks[id] ?? {};
   const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress));
   if (recipe) return inputRoom(recipe, stock, item) > 0;
-  return capacityOf(world.progress, world.research, machine.type) - inventoryTotal(stock) > 0;
+  return holdCapacity(world.progress, world.research, machine) - inventoryTotal(stock) > 0;
 }
 
 function beltHasRoom(belt: readonly BeltItem[] | undefined, entry = 0): boolean {
@@ -740,7 +765,7 @@ export function portConnections(world: World, machine: Machine): (WorldPort & { 
   return portsOf(machine).map(port => {
     const next = neighbour(port.tile, port.side);
     const conveyor = world.machines.find(candidate =>
-      isConveyor(candidate.type) && candidate.x === next.x && candidate.y === next.y);
+      isBelt(candidate.type) && candidate.type !== 'tunnel-exit' && candidate.x === next.x && candidate.y === next.y);
     const connected = port.kind === 'input'
       ? conveyor?.rotation === opposite(port.side)
       : conveyor !== undefined && links.outputs.some(output => output.id === machine.id && output.belt === conveyor.id);

@@ -38,6 +38,8 @@ export const zh: Messages = {
     'ram-fab': { name: '内存晶圆厂', short: '内存厂' },
     'cpu-fab': { name: '处理器晶圆厂', short: 'CPU 厂' },
     'gpu-fab': { name: '图形芯片晶圆厂', short: 'GPU 厂' },
+    'tunnel-entrance': { name: '隧道入口', short: '隧道入口' },
+    'tunnel-exit': { name: '隧道出口', short: '隧道出口' },
   },
   items: {
     'cpu-8c': 'K8 八核处理器',
@@ -403,6 +405,9 @@ export const zh: Messages = {
     level: '等级',
     upgrade: (price: string) => `升级为 Mk2 · ${price}`,
     upgradeHint: '生产速度提高一倍。',
+    dockUpgradeHint: (level: number) => level === 2
+      ? '增加一个端口，码头容量翻倍。'
+      : '增加第三个端口，容量达到原来的四倍。',
     upgradeTo: (level: number, price: string) => `升级到 Mk${level} · ${price}`,
     upgradeHint3: '速度是 Mk1 的三倍，磨损减半，但耗电翻倍。',
     operator: '操作员',

@@ -77,7 +77,9 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.20.0** améliore l’édition : démolition de plusieurs équipements par glisser, outil Déplacer (gratuit, avec le contenu) et convoyeurs redessinés et animés.
 
-**v0.21.0** (prévue) : convoyeurs plus souples (raccordement automatique sur une ligne existante, ponts et tunnels, tapis surélevés) et quais de réception et d’expédition améliorables en Mk2 et Mk3 (plus de ports et plus de capacité).
+**v0.21.0** ajoute le raccordement automatique des lignes de convoyeurs, les tunnels (entrée et sortie, jusqu’à 4 tuiles) et les quais de réception et d’expédition Mk2 et Mk3 (un port de plus et deux fois plus de place à chaque niveau).
+
+**v0.22.0** (prévue) : convoyeurs sur un étage au-dessus, posés sur piliers, qui passent au-dessus des convoyeurs, des sols et des murs (pas des machines), avec une rampe à chaque extrémité.
 
 Ordre retenu ensuite, une version par étape : carte du monde avec usines et transport, puces (semi-conducteurs) et chaîne complète jusqu’aux ordinateurs en carrière, une carte du monde pour ouvrir des usines dans d’autres pays, conception de composants maison (CPU, GPU, RAM, carte mère), concurrents simulés sur le marché. L’électricité, la maintenance et le confort de construction suivront.
 

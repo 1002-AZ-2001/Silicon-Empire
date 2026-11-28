@@ -65,6 +65,12 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Convoyeurs souples et quais (v0.21.0)
+
+- `build-line` : `conveyorUnder` trouve le convoyeur déjà posé sur une tuile du tracé ; il garde son identifiant (donc son tapis) et prend le type et le sens de la ligne. `lineTileCost`/`lineCost(monde, tuiles, type)` : 0 pour un même niveau, prix neuf moins `demolitionRefund` pour un autre niveau. `checkLine` ignore ce convoyeur dans `checkFootprint`.
+- Tunnels : types `tunnel-entrance` et `tunnel-exit` (`TUNNEL`, `isTunnel`, `isBelt`). Dans `computeLinks`, ce sont des tapis : la cible d’une entrée est la sortie trouvée par `tunnelExit` (même sens, au plus `TUNNEL.maxGap` tuiles entre elles, arrêt sur une autre entrée), celle d’une sortie est la tuile devant elle. `receiverOf` refuse d’alimenter une sortie depuis l’extérieur. L’intégrité accepte des unités sur tout `isBelt`.
+- Quais : `UPGRADE_COSTS` couvre `receiving` et `shipping` ; un port de catalogue peut porter `level` (présent à partir de ce niveau), filtré par `portsOf`. `holdCapacity(progression, recherche, machine)` remplace les capacités fixes (stock, `dockSpace`, rassemblement d’une route, intégrité) : capacité × `DOCK_CAPACITY_FACTOR[niveau]`. `upgradeUnlocked` : licence en carrière, recherche `dock-capacity` puis `mk3` en Classique.
+
 ## Édition de l’usine (v0.20.0)
 
 - Commandes `demolish-many` (liste d’identifiants sans doublon, appliquée en bloc : le premier refus annule tout) et `move` (`checkMove` : lot en cours, livraisons attendues, emprise libre en ignorant l’équipement lui-même). Les deux sont des commandes de site. Le déplacement ne touche que `x`, `y` et `rotation` : stock, production, niveau, filtres, routes et affectations restent attachés à l’identifiant.
