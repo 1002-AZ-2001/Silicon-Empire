@@ -29,7 +29,7 @@ import plant from './plant.png';
 import ramFab from './ram-fab.png';
 import cpuFab from './cpu-fab.png';
 import gpuFab from './gpu-fab.png';
-import type { MachineType } from '@silicon-empire/game-data';
+import type { ConveyorType, MachineType } from '@silicon-empire/game-data';
 
 export const MACHINE_ART: Record<MachineType, string> = {
   storage, assembler, tester, receiving, conveyor, splitter, merger, packager, warehouse,
@@ -40,6 +40,18 @@ export const MACHINE_ART: Record<MachineType, string> = {
   'ram-fab': ramFab, 'cpu-fab': cpuFab, 'gpu-fab': gpuFab,
 };
 export { default as CABLE_ART } from './cable.png';
-export { default as CONVEYOR_TURN_ART } from './conveyor-turn.png';
-export { default as CONVEYOR_FAST_TURN_ART } from './conveyor-fast-turn.png';
-export { default as CONVEYOR_EXPRESS_TURN_ART } from './conveyor-express-turn.png';
+import conveyorBelt from './conveyor-belt.png';
+import conveyorTurnBelt from './conveyor-turn-belt.png';
+import conveyorFastBelt from './conveyor-fast-belt.png';
+import conveyorFastTurnBelt from './conveyor-fast-turn-belt.png';
+import conveyorExpressBelt from './conveyor-express-belt.png';
+import conveyorExpressTurnBelt from './conveyor-express-turn-belt.png';
+
+/** Animated belts: BELT_FRAMES frames of one tile side by side, the print scrolling BELT_PERIOD px over a cycle. */
+export const BELT_FRAMES = 8;
+export const BELT_PERIOD = 16;
+export const BELT_ART: Record<ConveyorType, { readonly straight: string; readonly turn: string }> = {
+  conveyor: { straight: conveyorBelt, turn: conveyorTurnBelt },
+  'conveyor-fast': { straight: conveyorFastBelt, turn: conveyorFastTurnBelt },
+  'conveyor-express': { straight: conveyorExpressBelt, turn: conveyorExpressTurnBelt },
+};

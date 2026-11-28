@@ -65,6 +65,12 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Édition de l’usine (v0.20.0)
+
+- Commandes `demolish-many` (liste d’identifiants sans doublon, appliquée en bloc : le premier refus annule tout) et `move` (`checkMove` : lot en cours, livraisons attendues, emprise libre en ignorant l’équipement lui-même). Les deux sont des commandes de site. Le déplacement ne touche que `x`, `y` et `rotation` : stock, production, niveau, filtres, routes et affectations restent attachés à l’identifiant.
+- Contrôles : `demolition` (liste), `area` (rectangle en cours) et `moving` (équipement pris et orientation). `machinesIn` sélectionne les équipements dont l’emprise touche le rectangle. La scène trace le rectangle pendant le glisser de l’outil Démolir et le fantôme de l’équipement déplacé avec sa validité.
+- Convoyeurs : feuilles de 8 images (`*-belt.png`, `*-turn-belt.png`) ; la scène fait défiler chaque niveau à sa vitesse (`CONVEYOR_SPEEDS`, vitesse de jeu), plafonnée à moins d’une demi-période par image pour éviter l’effet de recul. Les virages sont calculés à partir des images droites (rayon = position transversale, angle = position longitudinale). Aucun changement de format de sauvegarde.
+
 ## Transferts et coûts régionaux (v0.19.0)
 
 - `packages/simulation/src/transfers.ts` : `Route` (`machine.route` d’un quai d’expédition), `world.transfers` (liste, prochain identifiant, fret payé), `transferDays`, `transferCost`, `MAX_TRANSFER_TICKS`. Commande `set-route` (au niveau de l’entreprise, avec le site de départ ; `checkRoute`).

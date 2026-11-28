@@ -1,14 +1,15 @@
-import { CONVEYOR, ITEM_TYPES, LAND, MACHINE_TYPES, WORKSHOP, isConveyor, isLineType, recipeOf } from '@silicon-empire/game-data';
+import { CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, LAND, MACHINE_TYPES, TIME, WORKSHOP, isConveyor, isLineType, recipeOf } from '@silicon-empire/game-data';
+import type { ConveyorType } from '@silicon-empire/game-data';
 import {
-  checkBuild, checkCables, checkFloor, checkLine, fitsMap, siteOf, siteView, footprintOf, linksOf, machineAt, neighbour, portsOf, previewTarget, productionStatus,
+  checkBuild, checkCables, checkMove, checkFloor, checkLine, fitsMap, siteOf, siteView, footprintOf, linksOf, machineAt, neighbour, portsOf, previewTarget, productionStatus,
   ownedBounds, parcelBounds, parcelForSale, parcelPrice, powerOf, roomsOf,
 } from '@silicon-empire/simulation';
 import Phaser from 'phaser';
 import { ITEM_ART } from '../art/items';
 import { FLOOR_ART } from '../art/floors';
-import { CONVEYOR_EXPRESS_TURN_ART, CONVEYOR_FAST_TURN_ART, CONVEYOR_TURN_ART, MACHINE_ART } from '../art/machines';
+import { BELT_ART, BELT_FRAMES, BELT_PERIOD, MACHINE_ART } from '../art/machines';
 import { currentTranslator } from '../i18n';
-import { floorOf, isBuildTool, isCableTool, isDrawTool } from './controls';
+import { floorOf, isBuildTool, isCableTool, isDrawTool, machinesIn } from './controls';
 import { createFloor } from './floor';
 import { Landscape, RING_TILES, preloadLandscape } from './landscape';
 import type { Direction, FloorType, RegionId, RoomType } from '@silicon-empire/game-data';
@@ -81,6 +82,8 @@ interface PointerGesture {
   moved: boolean;
   /** Left drag with the conveyor tool draws a line. */
   drawing: boolean;
+  /** Rectangle selection with the demolition tool. */
+  area: boolean;
 }
 
 export class WorkshopScene extends Phaser.Scene {
@@ -99,6 +102,9 @@ export class WorkshopScene extends Phaser.Scene {
   private outline!: Phaser.GameObjects.Graphics;
   private ghost!: Phaser.GameObjects.Image;
   private drawnMachines: readonly Machine[] | null = null;
+  /** Belt sprites, animated by tier, and how far each tier's print has scrolled in pixels. */
+  private belts: { readonly sprite: Phaser.GameObjects.Image; readonly type: ConveyorType }[] = [];
+  private beltScroll: Record<ConveyorType, number> = { conveyor: 0, 'conveyor-fast': 0, 'conveyor-express': 0 };
   private drawnFloors: World['floors'] | null = null;
   private floorLayer!: Phaser.GameObjects.Container;
   private roomTint!: Phaser.GameObjects.Graphics;
@@ -142,9 +148,10 @@ export class WorkshopScene extends Phaser.Scene {
   preload() {
     for (const type of MACHINE_TYPES) this.load.image(type, MACHINE_ART[type]);
     for (const item of ITEM_TYPES) this.load.image(itemKey(item), ITEM_ART[item]);
-    this.load.image('conveyor-turn', CONVEYOR_TURN_ART);
-    this.load.image('conveyor-fast-turn', CONVEYOR_FAST_TURN_ART);
-    this.load.image('conveyor-express-turn', CONVEYOR_EXPRESS_TURN_ART);
+    for (const [type, art] of Object.entries(BELT_ART)) {
+      this.load.spritesheet(`${type}-belt`, art.straight, { frameWidth: TILE, frameHeight: TILE });
+      this.load.spritesheet(`${type}-turn-belt`, art.turn, { frameWidth: TILE, frameHeight: TILE });
+    }
     for (const [floor, art] of Object.entries(FLOOR_ART)) this.load.image(floorKey(floor), art);
     preloadLandscape(this);
   }
@@ -188,7 +195,8 @@ export class WorkshopScene extends Phaser.Scene {
       }
       if (state.hover !== previous.hover || state.tool !== previous.tool || state.line !== previous.line ||
           state.rotation !== previous.rotation || state.selectedId !== previous.selectedId ||
-          state.selectedParcel !== previous.selectedParcel) {
+          state.selectedParcel !== previous.selectedParcel || state.area !== previous.area ||
+          state.moving !== previous.moving || state.demolition !== previous.demolition) {
         this.drawPreview();
       }
     });
@@ -209,6 +217,7 @@ export class WorkshopScene extends Phaser.Scene {
     this.landscape.update(this.world());
     this.drawUnits();
     this.drawLights();
+    this.scrollBelts(delta);
     const hasKey = (keys: string[]) => Number(keys.some(key => this.keys.has(key)));
     const x = hasKey(RIGHT) - hasKey(LEFT);
     const y = hasKey(DOWN) - hasKey(UP);
@@ -315,6 +324,7 @@ export class WorkshopScene extends Phaser.Scene {
       const click = event.button === 0 && !this.keys.has(' ');
       const { tool } = this.controls.store.getState();
       const drawing = click && event.pointerType !== 'touch' && isDrawTool(tool);
+      const area = click && event.pointerType !== 'touch' && tool === 'demolish';
       this.gesture = {
         id: event.pointerId,
         start: point,
@@ -323,8 +333,10 @@ export class WorkshopScene extends Phaser.Scene {
         click,
         moved: false,
         drawing,
+        area,
       };
       if (drawing) this.controls.startLine(this.tileAt(point));
+      if (area) this.controls.startArea(this.tileAt(point));
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
       this.updateAim(point);
@@ -344,6 +356,7 @@ export class WorkshopScene extends Phaser.Scene {
           return;
         }
         if (gesture.drawing) this.controls.extendLine(this.tileAt(point));
+        if (gesture.area) this.controls.extendArea(this.tileAt(point));
       }
       this.updateAim(point);
     }, options);
@@ -356,13 +369,18 @@ export class WorkshopScene extends Phaser.Scene {
       this.gesture = null;
       canvas.classList.remove('is-dragging');
       const drewLine = gesture.drawing && this.controls.finishLine();
-      if (!drewLine && gesture.click && !gesture.moved && inCanvas) this.controls.activateTile(this.tileAt(point));
+      // A drag inside one tile still demolishes the building under the cursor.
+      const selectedArea = gesture.area && this.controls.finishArea();
+      if (!drewLine && !selectedArea && gesture.click && (!gesture.moved || gesture.area) && inCanvas) {
+        this.controls.activateTile(this.tileAt(point));
+      }
       this.updateAim(inCanvas && event.pointerType !== 'touch' ? point : null);
     }, options);
     const cancelGesture = () => {
       if (!this.gesture) return;
       this.gesture = null;
       this.controls.cancelLine();
+      this.controls.store.setState({ area: null });
       canvas.classList.remove('is-dragging');
       this.updateAim(null);
     };
@@ -479,6 +497,7 @@ export class WorkshopScene extends Phaser.Scene {
     if (!layoutChanged) return;
     this.drawnMachines = world.machines;
     this.equipment.removeAll(true);
+    this.belts = [];
     this.ports.clear();
     this.alerts.clear();
     const links = linksOf(world);
@@ -488,13 +507,33 @@ export class WorkshopScene extends Phaser.Scene {
       if (isConveyor(machine.type)) {
         const entry = entryDirection(world, machine);
         // The turn sprite brings units in from the west of a north-facing belt; it is mirrored for the east.
-        if (entry !== machine.rotation) sprite.setTexture(`${machine.type}-turn`).setFlipX(entry === (machine.rotation + 3) % 4);
+        const turn = entry !== machine.rotation;
+        sprite.setTexture(`${machine.type}${turn ? '-turn' : ''}-belt`, this.beltFrame(machine.type));
+        if (turn) sprite.setFlipX(entry === (machine.rotation + 3) % 4);
+        this.belts.push({ sprite, type: machine.type });
         if (!links.conveyors.find(conveyor => conveyor.id === machine.id)?.target) this.drawDeadEnd(this.alerts, machine);
       }
       this.equipment.add(sprite);
       for (const port of portsOf(machine)) this.drawPort(this.ports, port);
       if (machine.level === 2) this.drawMk2Badge(machine);
     }
+  }
+
+  private beltFrame(type: ConveyorType): number {
+    return Math.floor(this.beltScroll[type] / (BELT_PERIOD / BELT_FRAMES)) % BELT_FRAMES;
+  }
+
+  /** Belts run at their real speed while the game runs, and stop when it is paused. */
+  private scrollBelts(delta: number) {
+    const { speed } = this.controls.store.getState();
+    if (speed === 0 || this.belts.length === 0) return;
+    const tilesPerSecond = CONVEYOR.speedUnitsPerTick * TIME.ticksPerSecond / CONVEYOR.lengthUnits * speed;
+    for (const type of Object.keys(this.beltScroll) as ConveyorType[]) {
+      // Under half a period per frame, so a fast belt never seems to run backwards.
+      const step = Math.min(tilesPerSecond * CONVEYOR_SPEEDS[type] * TILE * Math.min(delta, 50) / 1000, BELT_PERIOD / 2 - 1);
+      this.beltScroll[type] = (this.beltScroll[type] + step) % BELT_PERIOD;
+    }
+    for (const { sprite, type } of this.belts) sprite.setFrame(this.beltFrame(type));
   }
 
   /** Small amber plate with two chevrons on the south-west corner of an upgraded machine. */
@@ -639,6 +678,32 @@ export class WorkshopScene extends Phaser.Scene {
       return;
     }
 
+    const { area, moving, demolition } = this.controls.store.getState();
+    if (area) {
+      const left = Math.min(area.from.x, area.to.x);
+      const top = Math.min(area.from.y, area.to.y);
+      for (const machine of machinesIn(world, area.from, area.to)) this.markFootprint(footprintOf(machine), 0xff8267, 0.22);
+      this.outline.lineStyle(2, 0xff8267, 0.95).strokeRect(left * TILE, top * TILE,
+        (Math.abs(area.from.x - area.to.x) + 1) * TILE, (Math.abs(area.from.y - area.to.y) + 1) * TILE);
+      return;
+    }
+    for (const machine of world.machines) {
+      if (demolition.includes(machine.id)) this.markFootprint(footprintOf(machine), 0xff8267, 0.22);
+    }
+
+    const picked = tool === 'move' && moving ? world.machines.find(machine => machine.id === moving.id) : undefined;
+    if (picked) {
+      this.markFootprint(footprintOf(picked), 0xa7e6da, 0.12);
+      if (!hover) return;
+      const placement = { type: picked.type, ...hover, rotation: moving?.rotation ?? picked.rotation };
+      this.ghost.setTexture(picked.type).setVisible(true);
+      this.positionSprite(this.ghost, placement);
+      const error = checkMove(world, picked, placement);
+      this.markFootprint(footprintOf(placement), error ? 0xff8267 : 0xbde778, 0.2);
+      for (const port of portsOf(placement)) this.drawPort(this.outline, port);
+      return;
+    }
+
     const selected = world.machines.find(machine => machine.id === selectedId);
     if (selected) this.markFootprint(footprintOf(selected), 0xa7e6da, 0.09);
     const { selectedParcel } = this.controls.store.getState();
@@ -670,7 +735,7 @@ export class WorkshopScene extends Phaser.Scene {
 
     const pointed = machineAt(world, hover);
     if (pointed && pointed.id !== selectedId) {
-      this.markFootprint(footprintOf(pointed), tool === 'demolish' ? 0xff8267 : 0xa7e6da, 0.15);
+      this.markFootprint(footprintOf(pointed), tool === 'demolish' ? 0xff8267 : tool === 'move' ? 0xbde778 : 0xa7e6da, 0.15);
     } else if (!pointed && fitsMap(world, { ...hover, width: 1, height: 1 })) {
       this.markFootprint({ ...hover, width: 1, height: 1 }, 0x859c8e, 0.08);
     }

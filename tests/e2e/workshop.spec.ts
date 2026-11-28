@@ -210,6 +210,44 @@ test('confirme la démolition et rembourse la moitié du prix payé', async ({ p
   await expect(capital(page)).toHaveText(euros(24_700));
 });
 
+test('démolit plusieurs équipements d’un glissé et déplace une machine sans frais', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Édition');
+  await page.getByRole('button', { name: /^Stockage/ }).click();
+  for (const x of [30, 32, 34]) await clickTile(page, x, 32);
+  await expect(equipment(page)).toHaveText('3');
+  await expect(capital(page)).toHaveText(euros(23_200));
+
+  await page.getByRole('button', { name: /^Démolir/ }).click();
+  const from = await tileAtCenterZoom(page, 29, 31);
+  const to = await tileAtCenterZoom(page, 32, 33);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+  const dialog = page.getByRole('dialog', { name: 'Démolir 2 équipements\u2009?' });
+  await expect(dialog).toContainText(euros(600));
+  await dialog.getByRole('button', { name: 'Confirmer la démolition' }).click();
+  await expect(page.getByText('2 équipements démolis. Remboursement crédité.')).toBeVisible();
+  await expect(equipment(page)).toHaveText('1');
+  await expect(capital(page)).toHaveText(euros(23_800));
+
+  await page.keyboard.press('m');
+  await expect(page.getByRole('button', { name: /^Déplacer/ })).toHaveAttribute('aria-pressed', 'true');
+  await clickTile(page, 34, 32);
+  await expect(page.getByText('Choisissez la destination. R pivote, Échap annule.')).toBeVisible();
+  await page.keyboard.press('r');
+  await clickTile(page, 36, 30);
+  await expect(page.getByText('Équipement déplacé avec son contenu.')).toBeVisible();
+  await expect(capital(page)).toHaveText(euros(23_800));
+  await page.keyboard.press('i');
+  await clickTile(page, 34, 32);
+  await expect(inspector(page).getByRole('heading', { name: 'Casier de stockage' })).toHaveCount(0);
+  await clickTile(page, 36, 30);
+  await expect(inspector(page).getByRole('heading', { name: 'Casier de stockage' })).toBeVisible();
+  await expect(orientation(page)).toHaveText('Est');
+});
+
 test('restaure après rechargement et conserve les sauvegardes d’ateliers distincts', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Atelier des Pins');
@@ -1231,6 +1269,16 @@ test('passe sur le site de l’usine en Chine, y construit puis revient à l’a
   await page.keyboard.press('Escape');
   await clickTile(page, 30, 30);
   await expect(inspector(page)).toContainText('Casier de stockage');
+  // Moving and demolishing work on the site shown.
+  await page.keyboard.press('m');
+  await clickTile(page, 30, 30);
+  await clickTile(page, 32, 30);
+  await expect(page.getByText('Équipement déplacé avec son contenu.')).toBeVisible();
+  await page.keyboard.press('x');
+  await clickTile(page, 32, 30);
+  const demolition = page.getByRole('dialog', { name: /Démolir cet équipement/ });
+  await expect(demolition).toContainText('Casier de stockage');
+  await page.keyboard.press('Escape');
   await page.getByLabel('Site').selectOption('');
   await expect(equipment(page)).toHaveText(homeEquipment);
 });

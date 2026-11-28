@@ -13,7 +13,7 @@ import type { CableTool, FloorTool, Tool, WorkshopControls } from '../game/contr
 import type { TutorialTarget } from './Tutorial';
 
 type ToolEntry =
-  | { readonly tool: 'inspect' | 'demolish'; readonly key: string; readonly icon: 'target' | 'trash' }
+  | { readonly tool: 'inspect' | 'move' | 'demolish'; readonly key: string; readonly icon: 'target' | 'move' | 'trash' }
   | { readonly tool: (typeof MACHINE_TYPES)[number]; readonly key: string | null }
   | { readonly tool: FloorTool | CableTool; readonly key: null };
 
@@ -57,6 +57,7 @@ export function toolsFor(world: World): ToolEntry[] {
   return [
     { tool: 'inspect', key: 'I', icon: 'target' },
     ...TOOL_CATEGORIES.flatMap(category => [...keyed.filter(entry => categoryOf(entry.tool) === category), ...extras[category]]),
+    { tool: 'move', key: 'M', icon: 'move' },
     { tool: 'demolish', key: 'X', icon: 'trash' },
   ];
 }
@@ -76,7 +77,7 @@ export function ConstructionBar({ controls, world, onGuide, highlight = null }: 
   const { t, money } = useI18n();
   const [category, setCategory] = useState<ToolCategory | 'all'>('all');
   const available = toolsFor(world);
-  const tools = available.filter(item => category === 'all' || item.tool === 'inspect' || item.tool === 'demolish' ||
+  const tools = available.filter(item => category === 'all' || item.tool === 'inspect' || item.tool === 'move' || item.tool === 'demolish' ||
     categoryOf(item.tool) === category);
   const pointed = (tool: Tool) => highlight !== null && (
     tool === highlight || (highlight === 'machine' && isBuildTool(tool) && isComponentMachine(tool) && tool !== 'smt-line')
@@ -87,6 +88,7 @@ export function ConstructionBar({ controls, world, onGuide, highlight = null }: 
     if (item.tool === 'cable') return t.construction.cable;
     if (item.tool === 'uncable') return t.construction.uncable;
     return item.tool === 'inspect' ? t.construction.inspect
+      : item.tool === 'move' ? t.construction.move
       : item.tool === 'demolish' ? t.construction.demolish
         : isBuildTool(item.tool) ? t.machines[item.tool].short : '';
   };

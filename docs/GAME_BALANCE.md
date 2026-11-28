@@ -10,6 +10,12 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Édition de l’usine v0.20.0
+
+- Démolition en zone : chaque équipement rembourse comme une démolition seule (la moitié du prix payé) ; les unités qu’il contient sont mises au rebut.
+- Déplacement : gratuit et sans délai, contenu conservé. C’est un confort de construction : il évite de démolir (perte de la moitié du prix) pour réorganiser.
+- Animation des tapis : 1 tuile par seconde à x1 pour le convoyeur simple (1 unité par tick, 20 unités par tuile, 20 ticks par seconde), 2 pour le rapide, 4 pour l’express.
+
 ## Transferts et coûts régionaux v0.19.0
 
 | Région | Électricité industrielle (% de l’Europe de l’Ouest) |

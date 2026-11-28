@@ -41,7 +41,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
   // A resumed workshop starts paused so the player can look around first.
   const [controls] = useState(() => createWorkshopControls(simulation, session.savedAt === null ? 1 : 0));
   const world = useWorld(simulation);
-  const demolitionId = useStore(controls.store, state => state.demolitionId);
+  const demolition = useStore(controls.store, state => state.demolition);
   const speed = useStore(controls.store, state => state.speed);
   const progressionOpen = useStore(controls.store, state => state.progressionOpen);
   const salesOpen = useStore(controls.store, state => state.salesOpen);
@@ -76,8 +76,11 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
   const saveInProgress = useRef(false);
   const lastSavedAt = useRef(session.savedAt ?? session.createdAt);
   const dirty = !savedWorld || !sameContents(savedWorld, world);
-  const toDemolish = world.machines.find(machine => machine.id === demolitionId);
-  const unitsLost = toDemolish ? inventoryTotal(contentsOf(world, toDemolish.id)) : 0;
+  // Demolition works on the site shown, like the map.
+  const toDemolish = view.machines.filter(machine => demolition.includes(machine.id));
+  const [single] = toDemolish;
+  const unitsLost = toDemolish.reduce((total, machine) => total + inventoryTotal(contentsOf(view, machine.id)), 0);
+  const refund = toDemolish.reduce((total, machine) => total + demolitionRefund(machine), 0);
 
   // Announce each milestone completed while playing.
   useEffect(() => {
@@ -204,7 +207,9 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
       const tool = getShortcut(simulation.getSnapshot(), event.code.startsWith('Digit') ? event.code.slice(5) : key);
       if (key === 'escape') {
         event.preventDefault();
-        controls.selectTool('inspect');
+        // Escape first drops the building being moved, then leaves the tool.
+        if (controls.store.getState().moving) controls.store.setState({ moving: null });
+        else controls.selectTool('inspect');
       } else if (key === 'r') {
         event.preventDefault();
         controls.rotate();
@@ -397,16 +402,18 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
       )}
       {designerOpen && <DesignerPanel world={world} controls={controls} onClose={() => setDesignerOpen(false)} />}
 
-      {toDemolish && (
+      {single && (
         <Dialog
-          title={t.workshop.demolishTitle}
-          onDismiss={() => controls.store.setState({ demolitionId: null })}
+          title={toDemolish.length === 1 ? t.workshop.demolishTitle : t.workshop.demolishManyTitle(toDemolish.length)}
+          onDismiss={() => controls.store.setState({ demolition: [] })}
           actions={<>
-            <button type="button" className="button" onClick={() => controls.store.setState({ demolitionId: null })}>{t.common.cancel}</button>
+            <button type="button" className="button" onClick={() => controls.store.setState({ demolition: [] })}>{t.common.cancel}</button>
             <button type="button" className="button button-danger" onClick={controls.confirmDemolition}>{t.workshop.confirmDemolition}</button>
           </>}
         >
-          <p>{t.workshop.demolishBody(t.machines[toDemolish.type].name, money(demolitionRefund(toDemolish)))}</p>
+          <p>{toDemolish.length === 1
+            ? t.workshop.demolishBody(t.machines[single.type].name, money(refund))
+            : t.workshop.demolishManyBody(toDemolish.length, money(refund))}</p>
           {unitsLost > 0 && <p className="text-error">{t.workshop.unitsLost(unitsLost)}</p>}
         </Dialog>
       )}

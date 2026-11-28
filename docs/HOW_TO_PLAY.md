@@ -61,4 +61,7 @@ La machine produit, le quai d’expédition vend : le capital monte. Le panneau 
 | Tourner un équipement | R |
 | Pause | P |
 | Annuler un outil | Échap |
+| Démolir (un clic, ou glisser pour une zone) | X |
+| Déplacer un équipement (clic pour prendre, clic pour poser) | M |
+| Inspecter | I |
 | Raccourcis des outils | 1 à 9 puis 0, dans l’ordre de la barre |
