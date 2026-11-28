@@ -18,6 +18,8 @@ async function startWorkshop(page: Page, name: string, { progression = false, ca
   await page.getByLabel('Nom de l’atelier').fill(name);
   await page.getByRole('radio', { name: career ? /^Carrière/ : progression ? /^Classique/ : /^Bac à sable/ }).check();
   await page.getByRole('button', { name: 'Nouvelle partie' }).click();
+  // The old workshop plot is chosen by default: same land and capital as before plots existed.
+  await page.getByRole('dialog', { name: 'Choisissez votre terrain' }).getByRole('button', { name: /^Acheter ce terrain/ }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await expect(canvas(page)).toBeVisible();
 }
@@ -346,6 +348,29 @@ test('affiche les statistiques et améliore un répartiteur collé au quai pour 
   await expect(inspector(page).getByRole('heading', { name: 'Filtres (2 / 2)' })).toBeVisible();
 });
 
+test('achète un terrain de carrière au départ, le retrouve en vue Ville et ne pose un extracteur que sur un gisement', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Nom de l’atelier').fill('Carrière du Nord');
+  await page.getByRole('radio', { name: /^Classique/ }).check();
+  await page.getByRole('button', { name: 'Nouvelle partie' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choisissez votre terrain' });
+  await picker.getByRole('button', { name: 'Ancienne carrière' }).click();
+  await expect(picker).toContainText('gisement riche (×2)');
+  await picker.getByRole('button', { name: `Acheter ce terrain · ${euros(14_000)}` }).click();
+  await expect(capital(page)).toHaveText(euros(21_000));
+
+  await page.getByRole('group', { name: 'Vue' }).getByRole('button', { name: 'Ville' }).click();
+  const town = page.getByRole('dialog', { name: 'Ville' });
+  await expect(town.getByRole('heading', { name: 'Ancienne carrière' })).toBeVisible();
+  await town.getByRole('button', { name: 'Fermer' }).click();
+  await expect(page.getByRole('group', { name: 'Vue' }).getByRole('button', { name: 'Usine' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: /^Extracteur/ }).click();
+  await clickTile(page, 32, 32);
+  await expect(inspector(page).getByRole('status')).toHaveText('Posez l’extracteur exactement sur un gisement.');
+  await expect(equipment(page)).toHaveText('0');
+});
+
 test('restaure après rechargement et conserve les sauvegardes d’ateliers distincts', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Atelier des Pins');
@@ -610,6 +635,7 @@ test('change de langue depuis le menu, traduit l’atelier et garde ce choix', a
   await page.getByLabel('Workshop name').fill('Tokyo');
   await page.getByRole('radio', { name: /^Classic/ }).check();
   await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByRole('dialog', { name: 'Choose your plot' }).getByRole('button', { name: /^Buy this plot/ }).click();
   await expect(page.getByRole('region', { name: 'Interactive workshop grid' })).toBeVisible();
   await expect(page.getByLabel('Available capital', { exact: true })).toHaveText('$28,000');
   await page.getByRole('button', { name: /^Storage/ }).click();
@@ -1107,7 +1133,8 @@ test('démarre une carrière : spécialité, prêt, première chaîne guidée pa
   await page.goto('/');
   await expect(page.getByRole('radio', { name: /^Carrière/ })).toBeChecked();
   await startWorkshop(page, 'Atelier Ardoise', { career: true });
-  await expect(capital(page)).toHaveText(euros(0));
+  // The town's grant pays the old workshop plot and leaves 10 000 € to start with.
+  await expect(capital(page)).toHaveText(euros(10_000));
   const tutorial = page.getByRole('complementary', { name: 'Tutoriel' });
   await expect(tutorial).toContainText('Étape 1 sur 10');
 
@@ -1120,7 +1147,7 @@ test('démarre une carrière : spécialité, prêt, première chaîne guidée pa
   await page.getByRole('button', { name: 'Banque', exact: true }).click();
   const bank = page.getByRole('dialog', { name: 'Banque' });
   await bank.getByRole('listitem', { name: 'Prêt de démarrage' }).getByRole('button', { name: `Emprunter ${euros(20_000)}` }).click();
-  await expect(capital(page)).toHaveText(euros(20_000));
+  await expect(capital(page)).toHaveText(euros(30_000));
   await expect(bank.getByRole('list', { name: 'Prêts en cours' })).toContainText('24 mensualités restantes');
   await bank.getByRole('button', { name: 'Fermer' }).click();
   await page.getByRole('group', { name: 'Vitesse de simulation' }).getByRole('button', { name: 'Pause' }).click();
@@ -1157,7 +1184,7 @@ test('démarre une carrière : spécialité, prêt, première chaîne guidée pa
   await shop.getByRole('button', { name: 'Fermer' }).click();
   await expect(tutorial).toContainText('Étape 9 sur 10');
 
-  const before = 20_000 - 4_200 - 6_000 - 5_000 - 5 - 80 - 1_600 - 700;
+  const before = 30_000 - 4_200 - 6_000 - 5_000 - 5 - 80 - 1_600 - 700;
   await expect(capital(page)).toHaveText(euros(before));
   await page.getByRole('group', { name: 'Vitesse de simulation' }).getByRole('button', { name: '×5' }).click();
   await expect(capital(page)).toHaveText(euros(before + 140), { timeout: 20_000 });
@@ -1259,6 +1286,7 @@ test('choisit l’année de départ d’une carrière et consulte les époques e
   await page.getByRole('radio', { name: /^Carrière/ }).check();
   await page.getByLabel('Année de départ (Carrière)').selectOption('1985');
   await page.getByRole('button', { name: 'Nouvelle partie' }).click();
+  await page.getByRole('dialog', { name: 'Choisissez votre terrain' }).getByRole('button', { name: /^Acheter ce terrain/ }).click();
   await page.getByRole('button', { name: 'Démarrer avec cette spécialité' }).first().click();
   await expect(page.getByLabel('Date', { exact: true })).toHaveText(/janvier 1985/i);
 

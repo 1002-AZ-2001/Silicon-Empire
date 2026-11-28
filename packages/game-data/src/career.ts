@@ -53,6 +53,7 @@ export const TECHNOLOGIES: Readonly<Record<TechId, Technology>> = {
 export const CAREER_START_MACHINES: readonly MachineType[] = [
   'receiving', 'storage', 'conveyor', 'splitter', 'merger', 'shipping', 'wall', 'door', 'sofa', 'coffee', 'desk',
   'grid-connection', 'generator', 'workstation', 'plant', 'solar-panel', 'battery', 'ups',
+  'extractor', 'copper-mill', 'kiln', 'ferrite-furnace',
 ];
 
 /** Price the wholesaler pays at the shipping dock, per unit. */

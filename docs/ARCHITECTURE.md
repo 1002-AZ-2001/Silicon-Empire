@@ -65,6 +65,12 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Terrain, vues et extraction (v0.26.0)
+
+- Données : `PLOTS` (parcelles de départ, prix, atouts, gisements, place sur la carte de la ville), `plotBudget`, `PLOT_EFFECTS` ; minerais `ORES`, puretés `PURITIES`, `EXTRACTION` ; `extractor` et trois raffineries dans `COMPONENT_RECIPES`. `recipeOf(…, ore)` donne la recette de l’extracteur.
+- `world.plot` (absent = ancien atelier) ; `createWorld(mode, { plot })` paie le terrain sur le budget. `initialParcelsOf` remplace les parcelles de départ fixes (prix des parcelles suivantes, connexité). `depositsOf`/`depositAt` ; l’extracteur porte `ore` et `purity` (construction et déplacement sur un gisement seulement, erreur `no-deposit`), et `batchTicks` tient compte de la pureté. Autoroute dans `leadTicksOf`, rivière dans `monthlyPowerBill`. L’intégrité vérifie le terrain, les extracteurs et le capital (budget et prix du terrain).
+- Interface : `PlotPicker` (après « Nouvelle partie »), `TownMap`/`TownPanel` (vue Ville), sélecteur de vue Monde/Ville/Usine dans l’en-tête, gisements dessinés sous les bâtiments. Format v26.
+
 ## Énergie avancée (v0.25.0)
 
 - Données : `solar-panel` (source de crête), `STORAGE_UNITS` (batterie, onduleur `cutOnly`), `ENERGY` (durée du jour, hiver, météo, disjoncteur).

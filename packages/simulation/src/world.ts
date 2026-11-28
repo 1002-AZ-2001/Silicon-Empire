@@ -1,10 +1,10 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  ELEVATED, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ResearchId,
-  SupplierId, CampaignSize, MarketId,
+  SupplierId, CampaignSize, Deposit, MarketId, OreType, PlotId, Purity,
 } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
 import type { Inventory } from './inventory';
@@ -70,6 +70,9 @@ export interface Machine extends Placement {
   readonly filters?: readonly RouterFilter[];
   /** Mergers from Mk2: the input served first whenever it has a unit. */
   readonly priority?: MergerInput;
+  /** Extractors: ore and purity of the deposit they stand on. */
+  readonly ore?: OreType;
+  readonly purity?: Purity;
   /** Production machines only. Defaults to office, including in older saved workshops. */
   readonly model?: ProductModel;
   /** Production machines upgraded after research or licences run their batches faster. Absent means Mk1. */
@@ -163,6 +166,8 @@ export interface World {
   readonly cables: readonly number[];
   /** Battery charges and breaker of this layout. */
   readonly energy: EnergyState;
+  /** Plot bought at the start (v0.26.0); absent means the old workshop plot. */
+  readonly plot?: PlotId;
   /** Wear of production machines by machine id. New machines are absent. */
   readonly wear: Readonly<Record<string, number>>;
   /** Brand colour and emblem. */
@@ -237,7 +242,7 @@ export interface PurchaseLine {
 }
 
 type FootprintError = 'out-of-bounds' | 'occupied' | 'not-owned';
-type BuildError = FootprintError | 'insufficient-funds' | 'id-limit' | 'invalid-line' | 'locked' | 'unique' | 'not-elevatable';
+type BuildError = FootprintError | 'insufficient-funds' | 'id-limit' | 'invalid-line' | 'locked' | 'unique' | 'not-elevatable' | 'no-deposit';
 type OrderError = 'not-a-dock' | 'insufficient-funds' | 'dock-full' | 'id-limit' | 'locked' | 'empty-order' | 'invalid-order';
 type ModelError = 'not-a-producer' | 'locked' | 'production-busy' | 'incompatible-inputs' | 'design-required';
 type SaleError = 'no-shipping-dock' | 'sale-in-progress' | 'sale-already-shipped';
@@ -285,13 +290,16 @@ export interface Utilities {
  * the calendar of a career, by default in the modern era.
  */
 export function createWorld(
-  mode: GameMode = 'sandbox', { utilities = false, startYear }: { utilities?: boolean; startYear?: StartYear } = {},
+  mode: GameMode = 'sandbox', { utilities = false, startYear, plot }: { utilities?: boolean; startYear?: StartYear; plot?: PlotId } = {},
 ): World {
+  // The plot budget pays for the chosen plot: the old workshop plot leaves the usual capital.
+  const land = plot ? plotBudget(mode === 'career') - PLOTS[plot].priceCents : 0;
   return {
+    ...(plot ? { plot } : {}),
     columns: WORKSHOP.columns,
     rows: WORKSHOP.rows,
     tick: 0,
-    capitalCents: mode === 'career' ? CAREER.initialCapitalCents : WORKSHOP.initialCapitalCents,
+    capitalCents: (mode === 'career' ? CAREER.initialCapitalCents : WORKSHOP.initialCapitalCents) + land,
     nextMachineId: 1,
     nextItemId: 1,
     machines: [],
@@ -306,7 +314,7 @@ export function createWorld(
     research: NO_RESEARCH,
     staff: createStaff(),
     floors: {},
-    parcels: [...LAND.initialParcels],
+    parcels: [...(plot ? PLOTS[plot].parcels : LAND.initialParcels)],
     utilities: { enabled: utilities, cut: false, nextBill: POWER.billPeriodTicks, spentCents: 0 },
     cables: [],
     energy: NO_ENERGY,
@@ -396,6 +404,10 @@ export function checkMove(world: World, machine: Machine, placement: Placement):
   if (!ROTATIONS.includes(placement.rotation) || !Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out-of-bounds';
   if (world.production[machine.id]?.batch) return 'production-busy';
   if (world.deliveries.some(delivery => delivery.dockId === machine.id)) return 'deliveries-pending';
+  // An extractor only moves onto another deposit, carrying no ore of the old one.
+  if (machine.type === 'extractor' && (!depositAt(world, placement) || world.production[machine.id])) {
+    return depositAt(world, placement) ? 'production-busy' : 'no-deposit';
+  }
   return checkFootprint(world, placement, machine.id);
 }
 
@@ -406,8 +418,19 @@ function checkElevated(world: World, placement: Pick<Placement, 'type' | 'elevat
   return machineUnlocked(world, 'ramp-up') ? null : 'locked';
 }
 
+/** Deposits of a layout: those of the plot at home; sites abroad have none. */
+export function depositsOf(world: Pick<World, 'plot' | 'region'>): readonly Deposit[] {
+  return world.region ? [] : PLOTS[world.plot ?? 'workshop'].deposits;
+}
+
+/** Deposit anchored at a tile, where an extractor can stand. */
+export function depositAt(world: Pick<World, 'plot' | 'region'>, tile: Tile): Deposit | undefined {
+  return depositsOf(world).find(deposit => deposit.x === tile.x && deposit.y === tile.y);
+}
+
 export function checkBuild(world: World, placement: Placement): BuildError | null {
   if (!machineUnlocked(world, placement.type)) return 'locked';
+  if (placement.type === 'extractor' && !depositAt(world, placement)) return 'no-deposit';
   const elevatedError = checkElevated(world, placement);
   if (elevatedError) return elevatedError;
   if (placement.type === 'headquarters' && world.machines.some(machine => machine.type === 'headquarters')) return 'unique';
@@ -583,10 +606,13 @@ export function scarceItems(world: Pick<World, 'progress' | 'tick'>): ItemType[]
 }
 
 /** Delivery time of a supplier; a strike makes the slow suppliers twice as slow. */
-export function leadTicksOf(world: Pick<World, 'progress' | 'tick'>, supplier: SupplierId): number {
+export function leadTicksOf(world: Pick<World, 'progress' | 'tick'> & Partial<Pick<World, 'plot' | 'region'>>, supplier: SupplierId): number {
   const career = world.progress.career;
   const strike = career && activeEvents(career.competition, world.tick).some(event => event.kind === 'strike');
-  return SUPPLIERS[supplier].leadTicks * (strike ? MARKETING.events.strike.leadFactor : 1);
+  // A plot by the highway gets slow deliveries sooner.
+  const highway = !('region' in world && world.region) && PLOTS[('plot' in world ? world.plot : undefined) ?? 'workshop'].traits.includes('highway');
+  const lead = SUPPLIERS[supplier].leadTicks * (strike ? MARKETING.events.strike.leadFactor : 1);
+  return highway ? Math.ceil(lead * PLOT_EFFECTS.highwayLeadPercent / 100) : lead;
 }
 
 /** Units a receiving dock can still accept: capacity minus its stock and the lots it awaits. */
@@ -1126,8 +1152,10 @@ export function applyCommand(world: World, command: Command): CommandResult {
     const reason = checkBuild(world, command);
     if (reason) return { ok: false, reason };
     const { type, rotation, x, y } = command;
+    const deposit = type === 'extractor' ? depositAt(world, command) : undefined;
     const machine: Machine = {
       type, rotation, x, y, id: world.nextMachineId, paidCents: buildCost(command), ...(command.elevated ? { elevated: true } : {}),
+      ...(deposit ? { ore: deposit.ore, purity: deposit.purity } : {}),
     };
     return {
       ok: true,
@@ -1159,7 +1187,8 @@ export function applyCommand(world: World, command: Command): CommandResult {
   if (command.kind === 'move') {
     const reason = checkMove(world, machine, { type: machine.type, x: command.x, y: command.y, rotation: command.rotation, elevated: machine.elevated });
     if (reason) return { ok: false, reason };
-    const moved = { ...machine, x: command.x, y: command.y, rotation: command.rotation };
+    const deposit = machine.type === 'extractor' ? depositAt(world, command) : undefined;
+    const moved = { ...machine, x: command.x, y: command.y, rotation: command.rotation, ...(deposit ? { ore: deposit.ore, purity: deposit.purity } : {}) };
     return { ok: true, world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? moved : candidate) }, machine: moved };
   }
 

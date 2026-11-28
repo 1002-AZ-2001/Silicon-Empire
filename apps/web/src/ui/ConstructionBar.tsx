@@ -27,6 +27,7 @@ const MACHINE_CATEGORIES: Record<ToolCategory, readonly MachineType[]> = {
     'tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down',
   ],
   production: [
+    'extractor', 'copper-mill', 'kiln', 'ferrite-furnace',
     'capacitor-press', 'pcb-etcher', 'coil-winder', 'smt-line', 'ram-fab', 'cpu-fab', 'gpu-fab', 'assembler', 'tester', 'packager', 'lab',
     'headquarters',
   ],

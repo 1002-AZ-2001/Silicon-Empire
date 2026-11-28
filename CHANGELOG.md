@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 — Terrain, vues et extraction
+
+- **Acheter son terrain d’abord** : comme dans une simulation de vie, une nouvelle partie commence sur la carte de Valmont. Cinq terrains sont à vendre, de 10 000 € à 20 000 €, avec leur taille et leurs atouts : autoroute (livraisons économiques 25 % plus rapides), rivière (électricité du réseau 25 % moins chère), gisements. L’ancien atelier garde le terrain et le capital des versions précédentes. Ce qui reste du budget de départ devient le capital ; en carrière, la ville accorde 20 000 € pour le terrain.
+- **Trois vues** : Monde (la carte des régions, en carrière), Ville (votre terrain parmi ceux de Valmont, ses atouts et ses gisements) et Usine (la vue de construction), dans la barre du haut.
+- **Extraction** : des gisements de minerai de cuivre, de sable de quartz et de minerai de fer, pauvres (×0,5), normaux (×1) ou riches (×2), selon le terrain. L’**extracteur** (6 000 €) se pose exactement sur un gisement et en tire une unité toutes les 3 s sur un gisement normal ; il s’améliore en Mk2 et Mk3. Trois raffineries transforment deux minerais en une matière première : **fonderie de cuivre** (feuille de cuivre), **four à céramique** (poudre céramique), **four à ferrite** (noyau de ferrite).
+- Les mécaniques s’inspirent des jeux d’automatisation ; noms, recettes et chiffres sont propres à Silicon Empire.
+- La sauvegarde v26 enregistre le terrain et le minerai des extracteurs. Les parties existantes restent sur l’ancien atelier.
+
 ## 0.25.0 — Énergie avancée
 
 - **Panneaux solaires** (12 000 €, 2 × 2, 40 kW de crête) : un jour de jeu dure 10 secondes ; le soleil brille au milieu de la journée, culmine à midi, et les panneaux donnent environ quatre fois plus en juin qu’en décembre. Sur une année, ils rendent en moyenne 11 % de leur crête. Gratuits à l’usage.

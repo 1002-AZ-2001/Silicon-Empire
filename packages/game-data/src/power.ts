@@ -9,6 +9,7 @@ export const POWER_USE_KW: Readonly<Partial<Record<MachineType, number>>> = {
   assembler: 10, tester: 8, packager: 6, lab: 20,
   'capacitor-press': 12, 'pcb-etcher': 15, 'coil-winder': 15, 'smt-line': 30,
   'ram-fab': 35, 'cpu-fab': 50, 'gpu-fab': 55,
+  extractor: 20, 'copper-mill': 10, kiln: 14, 'ferrite-furnace': 16,
 };
 
 export interface PowerSource {
@@ -74,6 +75,10 @@ export const UPGRADE_COSTS: Readonly<Partial<Record<MachineType, Readonly<Record
   'ram-fab': { 2: 800_000, 3: 1_600_000 },
   'cpu-fab': { 2: 1_500_000, 3: 3_000_000 },
   'gpu-fab': { 2: 1_800_000, 3: 3_600_000 },
+  extractor: { 2: 600_000, 3: 1_200_000 },
+  'copper-mill': { 2: 400_000, 3: 800_000 },
+  kiln: { 2: 400_000, 3: 800_000 },
+  'ferrite-furnace': { 2: 450_000, 3: 900_000 },
   // Docks, storage, routers and the lab: half their price for Mk2, their price for Mk3.
   receiving: { 2: 210_000, 3: 420_000 },
   shipping: { 2: 80_000, 3: 160_000 },

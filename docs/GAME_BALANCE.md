@@ -10,6 +10,20 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Terrains et extraction v0.26.0
+
+| Terrain | Parcelles | Prix | Atouts |
+|---|---:|---:|---|
+| Ancien atelier | 4 | 10 000 € | — |
+| Zone nord | 6 | 15 000 € | autoroute |
+| Quai de la rivière | 6 | 15 000 € | rivière |
+| Ancienne carrière | 4 | 14 000 € | quartz riche, cuivre et fer normaux |
+| Parc d’activités | 9 | 20 000 € | autoroute, cuivre et quartz pauvres |
+
+- Budget de départ : 10 000 € en plus du capital habituel (20 000 € de la ville en carrière). L’ancien atelier laisse donc 25 000 € en Classique, comme avant.
+- Extracteur : une unité toutes les 60 ticks (3 s) sur un gisement normal, soit 20 par minute ; 10 sur un gisement pauvre, 40 sur un riche ; Mk2 ×2, Mk3 ×3. Raffineries : 2 minerais pour 1 matière première, en 6 s (cuivre, céramique) ou 8 s (ferrite).
+- Inspiration : les jeux d’automatisation proposent aussi des gisements de pureté variable (par exemple ×0,5, ×1 et ×2 dans Satisfactory, selon [le wiki du jeu](https://satisfactory.wiki.gg/wiki/Resource_node)). Noms, recettes et cadences sont propres à Silicon Empire.
+
 ## Énergie v0.25.0
 
 | Bâtiment | Prix | Capacité |

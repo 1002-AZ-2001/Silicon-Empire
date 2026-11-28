@@ -2,6 +2,10 @@
 
 Ce guide suit une partie en mode **Carrière**, le mode par défaut. Le même parcours est proposé dans le jeu par le **tutoriel**, en bas à gauche de la carte. Il peut être masqué, puis relancé avec le bouton **Tutoriel** en haut de l’écran.
 
+## 0. Choisir son terrain
+
+Après « Nouvelle partie », choisissez un terrain sur la carte de Valmont : sa taille, son prix et ses atouts (autoroute, rivière, gisements). L’ancien atelier reprend le terrain classique. Pendant la partie, la barre du haut passe de la vue Usine à la vue Ville (votre terrain) ou Monde (en carrière). Sur un terrain à gisements, posez un **extracteur** exactement sur un gisement, puis envoyez le minerai à la raffinerie qui en fait une matière première.
+
 ## 1. Créer l’entreprise
 
 1. Dans le menu principal, saisir le nom de l’atelier, laisser **Carrière** coché, choisir l’**année de départ** (1975 par défaut), puis **Nouvelle partie**.

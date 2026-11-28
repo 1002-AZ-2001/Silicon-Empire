@@ -102,7 +102,25 @@ export const COMPONENT_RECIPES = {
   'ram-fab': { inputs: { 'silicon-wafer': 1, 'chip-substrate': 1 }, output: 'chip-ram', ticks: 300 },
   'cpu-fab': { inputs: { 'silicon-wafer': 2, 'chip-substrate': 1 }, output: 'chip-cpu', ticks: 600 },
   'gpu-fab': { inputs: { 'silicon-wafer': 2, 'chip-substrate': 2 }, output: 'chip-gpu', ticks: 600 },
+  // Refiners: two units of ore make one unit of raw material.
+  'copper-mill': { inputs: { 'copper-ore': 2 }, output: 'copper-foil', ticks: 120 },
+  kiln: { inputs: { 'quartz-sand': 2 }, output: 'ceramic-powder', ticks: 120 },
+  'ferrite-furnace': { inputs: { 'iron-ore': 2 }, output: 'ferrite-core', ticks: 160 },
 } as const satisfies Partial<Record<MachineType, Recipe>>;
+
+/** Ores and how fast an extractor digs them: one unit every `ticks` on a normal deposit, scaled by purity in percent. */
+export const ORES = ['copper-ore', 'quartz-sand', 'iron-ore'] as const;
+export type OreType = (typeof ORES)[number];
+export const PURITIES = ['poor', 'normal', 'rich'] as const;
+export type Purity = (typeof PURITIES)[number];
+export const EXTRACTION = {
+  ticks: 60,
+  purityPercent: { poor: 50, normal: 100, rich: 200 } as Readonly<Record<Purity, number>>,
+} as const;
+
+export function isOre(item: ItemType): item is OreType {
+  return (ORES as readonly ItemType[]).includes(item);
+}
 export type ComponentMachine = keyof typeof COMPONENT_RECIPES;
 
 export function isComponentMachine(type: MachineType): type is ComponentMachine {
@@ -135,8 +153,10 @@ export function withHouseChips(
  */
 export function recipeOf(
   type: MachineType, model: ProductModel = 'office', design?: PublishedDesign | null, era: EraId = 'modern',
-  chips: readonly HouseChip[] = [],
+  chips: readonly HouseChip[] = [], ore?: OreType,
 ): Recipe | undefined {
+  // An extractor digs the ore of the deposit it stands on, without inputs.
+  if (type === 'extractor') return ore ? { inputs: {}, output: ore, ticks: EXTRACTION.ticks } : undefined;
   const recipe = baseRecipe(type, model, design, era);
   return recipe && type === 'assembler' && chips.length > 0 ? { ...recipe, inputs: withHouseChips(recipe.inputs, chips) } : recipe;
 }

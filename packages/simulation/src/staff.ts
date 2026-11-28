@@ -1,4 +1,4 @@
-import { LEVELS, ROLES, ROLE_EFFECTS, ROLE_WEIGHTS, ROOMS, SKILL_LEVELS, STAFF, STAFF_NAMES, UPGRADABLE_MACHINES } from '@silicon-empire/game-data';
+import { EXTRACTION, LEVELS, ROLES, ROLE_EFFECTS, ROLE_WEIGHTS, ROOMS, SKILL_LEVELS, STAFF, STAFF_NAMES, UPGRADABLE_MACHINES } from '@silicon-empire/game-data';
 import type { MachineType, Recipe, Role, SkillLevel, UpgradableMachine } from '@silicon-empire/game-data';
 import type { Progress } from './progress';
 import type { Machine } from './world';
@@ -138,7 +138,9 @@ export function severance(employee: Employee): number {
 
 /** Ticks a batch takes: the machine level divides the recipe time, then the operator's skill scales it. */
 export function batchTicks(recipe: Recipe, machine: Machine | undefined, skill?: SkillLevel): number {
-  const base = Math.ceil(recipe.ticks / LEVELS[machine?.level ?? 1].speed);
+  // An extractor digs faster on a rich deposit and slower on a poor one.
+  const purity = machine?.purity ? EXTRACTION.purityPercent[machine.purity] : 100;
+  const base = Math.ceil(recipe.ticks * 100 / purity / LEVELS[machine?.level ?? 1].speed);
   return skill === undefined ? base : Math.ceil(base * STAFF.batchPercent[skill] / 100);
 }
 

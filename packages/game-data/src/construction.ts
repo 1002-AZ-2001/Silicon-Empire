@@ -46,6 +46,7 @@ export const MACHINE_TYPES = [
   'ram-fab', 'cpu-fab', 'gpu-fab',
   'tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down',
   'solar-panel', 'battery', 'ups',
+  'extractor', 'copper-mill', 'kiln', 'ferrite-furnace',
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
@@ -305,6 +306,20 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
   'solar-panel': { width: 2, height: 2, costCents: 1_200_000, capacity: 0, ports: [] },
   battery: { width: 1, height: 2, costCents: 1_000_000, capacity: 0, ports: [] },
   ups: { width: 1, height: 1, costCents: 300_000, capacity: 0, ports: [] },
+  /** Extraction v0.26.0: an extractor set on a deposit digs its ore; three refiners turn ores into raw materials. */
+  extractor: { width: 2, height: 2, costCents: 600_000, capacity: 0, ports: [{ kind: 'output', side: 0, offset: 0 }] },
+  'copper-mill': {
+    width: 2, height: 2, costCents: 400_000, capacity: 0,
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+  },
+  kiln: {
+    width: 2, height: 2, costCents: 400_000, capacity: 0,
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+  },
+  'ferrite-furnace': {
+    width: 2, height: 2, costCents: 450_000, capacity: 0,
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+  },
   /** Office computer: equips one office employee when it stands in an office. */
   workstation: { width: 1, height: 1, costCents: 150_000, capacity: 0, ports: [] },
   /** Semiconductor fabs: wafers and substrates in, chips out. */

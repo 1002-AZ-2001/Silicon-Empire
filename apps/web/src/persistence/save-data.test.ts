@@ -516,7 +516,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.transfers;
     delete plain.world.energy;
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(25);
+    expect(SAVE_VERSION).toBe(26);
   });
 });
 
@@ -684,5 +684,17 @@ describe('filtres multiples dans la sauvegarde', () => {
     v23.world.machines[0].filter = v23.world.machines[0].filters[0];
     delete v23.world.machines[0].filters;
     expect(decodeSave(v23)).toEqual({ ...record, world: single });
+  });
+});
+
+describe('terrain et extraction dans la sauvegarde', () => {
+  it('garde le terrain choisi et les extracteurs, et relit une sauvegarde v25', () => {
+    const world = run(createWorld('sandbox', { plot: 'quarry' }), { kind: 'build', type: 'extractor', x: 6, y: 6, rotation: 0 });
+    const saved: SaveRecord = { ...record, world };
+    expect(decodeSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    const forged = JSON.parse(JSON.stringify(saved));
+    forged.world.plot = 'castle';
+    expect(decodeSave(forged)).toBeNull();
+    expect(decodeSave({ ...JSON.parse(JSON.stringify(record)), version: 25 })).toEqual(record);
   });
 });
