@@ -65,6 +65,14 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Étage (v0.22.0)
+
+- `Placement.elevated` (convoyeurs seulement, `checkElevated` : rampes débloquées, sinon `not-elevatable`). `layersOf` : sol, étage, ou les deux pour une rampe (`ramp-up`, `ramp-down`, `isRamp`). `clashes` remplace l’intersection simple dans `checkFootprint` : deux bâtiments se gênent s’ils partagent un niveau, ou si un élément de l’étage seul surplombe autre chose qu’un bâtiment bas (`isLowBuilding` : tapis, routeurs, murs, portes). `buildCost` double le prix d’un convoyeur à l’étage (`ELEVATED.costFactor`).
+- `machineAt(monde, tuile, étage)` choisit le niveau préféré ; `conveyorUnder`, `lineTileCost`, `lineCost` et `checkLine` prennent `elevated`. `build-line` accepte `elevated`.
+- Liaisons : `computeLinks` tient une grille par niveau. Un convoyeur de l’étage et le haut d’une rampe montante visent l’étage (`upperReceiverOf` : convoyeur de l’étage, ou rampe descendante prise par l’arrière) ; une rampe descendante vise le sol devant elle ; `receiverOf` accepte une rampe montante comme un convoyeur et refuse une rampe descendante. Les rampes roulent à `ELEVATED.rampSpeed`. `previewTarget` prend le niveau.
+- Intégrité : une case par niveau, et aucun pilier sur une case occupée par un bâtiment non bas. Format v22 : `elevated` des machines (atelier et sites) ; `migrateV21` ne change rien d’autre.
+- Interface : `upper` dans l’état des contrôles (`toggleUpper`, touche E, bouton Étage), `buildsUpstairs` ; la scène dessine l’étage dans des calques au-dessus du sol (ombre et piliers, tapis, unités, alertes).
+
 ## Convoyeurs souples et quais (v0.21.0)
 
 - `build-line` : `conveyorUnder` trouve le convoyeur déjà posé sur une tuile du tracé ; il garde son identifiant (donc son tapis) et prend le type et le sens de la ligne. `lineTileCost`/`lineCost(monde, tuiles, type)` : 0 pour un même niveau, prix neuf moins `demolitionRefund` pour un autre niveau. `checkLine` ignore ce convoyeur dans `checkFootprint`.

@@ -822,6 +822,7 @@ kbd {
 .tool-card[aria-pressed="true"] strong { color: var(--lime); }
 .tool-danger[aria-pressed="true"] { border-color: #e08c77; background: #3b2824; }
 .tool-danger[aria-pressed="true"] strong { color: var(--danger); }
+.construction-help .button[aria-pressed="true"] { background: var(--lime); color: #12200f; border-color: var(--lime); }
 
 .tool-card > kbd { position: absolute; top: 4px; right: 4px; }
 

@@ -10,6 +10,11 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Étage v0.22.0
+
+- Convoyeur à l’étage : double du prix au sol (40 € → 80 €, 120 € → 240 €, 300 € → 600 €), pour les piliers ; même vitesse que le niveau correspondant.
+- Rampe : 150 € par tuile, vitesse de l’express. Un pont minimal (rampe montante, un convoyeur à l’étage, rampe descendante) coûte 380 € avec un convoyeur simple, contre 500 € pour une paire de tunnels.
+
 ## Convoyeurs souples et quais v0.21.0
 
 | Quai | Mk1 | Mk2 | Mk3 |

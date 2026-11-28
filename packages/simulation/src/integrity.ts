@@ -1,7 +1,7 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  ABROAD, CALENDAR, COMPETITION, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, recipeOf, sameDesign,
+  ABROAD, CALENDAR, COMPETITION, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, recipeOf, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ResearchId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
@@ -21,7 +21,7 @@ import { landConnected, landSpent, ownsFootprint, ownsTile } from './land';
 import { HOME_ONLY_MACHINES, allMachines, layoutsOf } from './sites';
 import { MAX_TRANSFER_TICKS, placeOf, validRoute } from './transfers';
 import type { Place } from './transfers';
-import { fitsMap, footprintOf, landUnlocked, machineUnlocked, validHouseChips } from './world';
+import { fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, validHouseChips } from './world';
 import type { Machine, World } from './world';
 
 /** Milestones were completed in an order the rules allow, and deliveries match the remaining costs. */
@@ -238,7 +238,11 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
       !PAINTED_FLOORS.includes(floor) || !ownsTile(world, { x: index % world.columns, y: Math.floor(index / world.columns) })) return null;
   }
   const unlocked = unlockedMachines(world.progress);
-  const occupiedTiles = new Set<number>();
+  // Each level holds one building per tile; an upper conveyor stands only over low buildings.
+  const groundTiles = new Set<number>();
+  const upperTiles = new Set<number>();
+  const solidTiles = new Set<number>();
+  const pillarTiles: number[] = [];
   const machines = new Map<string, Machine>();
   let previousId = 0;
   let bookedCents = landSpent(world);
@@ -250,6 +254,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     if (machine.id <= previousId || machine.id >= world.nextMachineId || ids.machines.has(machine.id) || !fitsMap(world, footprint) ||
       !ownsFootprint(world, footprint)) return null;
     if (!unlocked.has(machine.type) && !machineUnlocked(world, machine.type)) return null;
+    if (machine.elevated !== undefined && (machine.elevated !== true || !isConveyor(machine.type) || !machineUnlocked(world, 'ramp-up'))) return null;
     if (machine.level !== undefined && ((machine.level !== 2 && machine.level !== 3) ||
       !upgradeUnlocked(world.progress, world.research, machine.type, machine.level) ||
       (machine.level === 3 && !upgradeUnlocked(world.progress, world.research, machine.type, 2)))) {
@@ -263,14 +268,24 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     machines.set(String(machine.id), machine);
     bookedCents += machine.paidCents;
 
+    const layers = layersOf(machine);
     for (let y = footprint.y; y < footprint.y + footprint.height; y++) {
       for (let x = footprint.x; x < footprint.x + footprint.width; x++) {
         const index = y * world.columns + x;
-        if (occupiedTiles.has(index)) return null;
-        occupiedTiles.add(index);
+        if (layers.ground) {
+          if (groundTiles.has(index)) return null;
+          groundTiles.add(index);
+          if (!isLowBuilding(machine.type)) solidTiles.add(index);
+        }
+        if (layers.upper) {
+          if (upperTiles.has(index)) return null;
+          upperTiles.add(index);
+          if (!layers.ground) pillarTiles.push(index);
+        }
       }
     }
   }
+  if (pillarTiles.some(index => solidTiles.has(index))) return null;
 
   const orderable = orderableItems(world.progress);
   const reserved = new Map<string, number>();

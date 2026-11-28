@@ -44,7 +44,7 @@ export const MACHINE_TYPES = [
   'capacitor-press', 'pcb-etcher', 'coil-winder', 'smt-line',
   'grid-connection', 'generator', 'workstation', 'plant',
   'ram-fab', 'cpu-fab', 'gpu-fab',
-  'tunnel-entrance', 'tunnel-exit',
+  'tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down',
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
@@ -68,9 +68,27 @@ export function isTunnel(type: MachineType): type is TunnelType {
   return (TUNNEL_TYPES as readonly MachineType[]).includes(type);
 }
 
-/** Buildings that carry units on a belt: conveyors and tunnel ends. */
-export function isBelt(type: MachineType): type is ConveyorType | TunnelType {
-  return isConveyor(type) || isTunnel(type);
+/**
+ * Upper level: conveyors on pillars pass over belts, splitters, mergers, walls and doors, never over
+ * other buildings. A ramp takes one tile on both levels: up from a belt behind it to the upper level, or
+ * down from the upper level to what stands in front of it. Ramps run at express speed.
+ */
+export const ELEVATED = { costFactor: 2, rampSpeed: CONVEYOR_SPEEDS['conveyor-express'] } as const;
+export const RAMP_TYPES = ['ramp-up', 'ramp-down'] as const;
+export type RampType = (typeof RAMP_TYPES)[number];
+
+export function isRamp(type: MachineType): type is RampType {
+  return (RAMP_TYPES as readonly MachineType[]).includes(type);
+}
+
+/** Buildings that carry units on a belt: conveyors, tunnel ends and ramps. */
+export function isBelt(type: MachineType): type is ConveyorType | TunnelType | RampType {
+  return isConveyor(type) || isTunnel(type) || isRamp(type);
+}
+
+/** Ground buildings an upper conveyor may pass over. */
+export function isLowBuilding(type: MachineType): boolean {
+  return isBelt(type) || type === 'splitter' || type === 'merger' || type === 'wall' || type === 'door';
 }
 
 /** Buildings drawn as a line by dragging: conveyors and walls. */
@@ -257,6 +275,8 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
   wall: { width: 1, height: 1, costCents: 2_000, capacity: 0, ports: [] },
   'tunnel-entrance': { width: 1, height: 1, costCents: 25_000, capacity: 0, ports: [] },
   'tunnel-exit': { width: 1, height: 1, costCents: 25_000, capacity: 0, ports: [] },
+  'ramp-up': { width: 1, height: 1, costCents: 15_000, capacity: 0, ports: [] },
+  'ramp-down': { width: 1, height: 1, costCents: 15_000, capacity: 0, ports: [] },
   door: { width: 1, height: 1, costCents: 15_000, capacity: 0, ports: [] },
   sofa: { width: 2, height: 1, costCents: 40_000, capacity: 0, ports: [] },
   coffee: { width: 1, height: 1, costCents: 60_000, capacity: 0, ports: [] },

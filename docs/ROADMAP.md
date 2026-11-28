@@ -79,7 +79,7 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.21.0** ajoute le raccordement automatique des lignes de convoyeurs, les tunnels (entrée et sortie, jusqu’à 4 tuiles) et les quais de réception et d’expédition Mk2 et Mk3 (un port de plus et deux fois plus de place à chaque niveau).
 
-**v0.22.0** (prévue) : convoyeurs sur un étage au-dessus, posés sur piliers, qui passent au-dessus des convoyeurs, des sols et des murs (pas des machines), avec une rampe à chaque extrémité.
+**v0.22.0** ajoute l’étage : convoyeurs sur piliers au-dessus des convoyeurs, des routeurs, des murs et des portes (pas des machines), rampes montante et descendante d’une tuile, touche E pour construire à l’étage.
 
 Ordre retenu ensuite, une version par étape : carte du monde avec usines et transport, puces (semi-conducteurs) et chaîne complète jusqu’aux ordinateurs en carrière, une carte du monde pour ouvrir des usines dans d’autres pays, conception de composants maison (CPU, GPU, RAM, carte mère), concurrents simulés sur le marché. L’électricité, la maintenance et le confort de construction suivront.
 

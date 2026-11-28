@@ -9,7 +9,7 @@ import { ITEM_ART } from '../art/items';
 import { FLOOR_ART } from '../art/floors';
 import { BELT_ART, BELT_FRAMES, BELT_PERIOD, MACHINE_ART } from '../art/machines';
 import { currentTranslator } from '../i18n';
-import { floorOf, isBuildTool, isCableTool, isDrawTool, machinesIn } from './controls';
+import { buildsUpstairs, floorOf, isBuildTool, isCableTool, isDrawTool, machinesIn } from './controls';
 import { createFloor } from './floor';
 import { Landscape, RING_TILES, preloadLandscape } from './landscape';
 import type { Direction, FloorType, RegionId, RoomType } from '@silicon-empire/game-data';
@@ -101,6 +101,12 @@ export class WorkshopScene extends Phaser.Scene {
   private units!: Phaser.GameObjects.Container;
   private outline!: Phaser.GameObjects.Graphics;
   private ghost!: Phaser.GameObjects.Image;
+  /** Upper level, drawn over the ground: shadows, belts, then the units they carry and their alerts. */
+  private upperShadow!: Phaser.GameObjects.Graphics;
+  private upperEquipment!: Phaser.GameObjects.Container;
+  private upperUnits!: Phaser.GameObjects.Container;
+  private upperAlerts!: Phaser.GameObjects.Graphics;
+  private upperBelts = new Set<number>();
   private drawnMachines: readonly Machine[] | null = null;
   /** Belt sprites, animated by tier, and how far each tier's print has scrolled in pixels. */
   private belts: { readonly sprite: Phaser.GameObjects.Image; readonly type: ConveyorType }[] = [];
@@ -171,6 +177,10 @@ export class WorkshopScene extends Phaser.Scene {
     this.ports = this.add.graphics().setDepth(1.8);
     this.alerts = this.add.graphics().setDepth(1.9);
     this.statusLights = this.add.graphics().setDepth(1.95);
+    this.upperShadow = this.add.graphics().setDepth(1.96);
+    this.upperEquipment = this.add.container(0, 0).setDepth(1.97);
+    this.upperUnits = this.add.container(0, 0).setDepth(1.98);
+    this.upperAlerts = this.add.graphics().setDepth(1.99);
     this.ghost = this.add.image(0, 0, MACHINE_TYPES[0]).setDepth(2).setAlpha(0.55);
     this.outline = this.add.graphics().setDepth(3);
     this.ready = true;
@@ -196,7 +206,7 @@ export class WorkshopScene extends Phaser.Scene {
       if (state.hover !== previous.hover || state.tool !== previous.tool || state.line !== previous.line ||
           state.rotation !== previous.rotation || state.selectedId !== previous.selectedId ||
           state.selectedParcel !== previous.selectedParcel || state.area !== previous.area ||
-          state.moving !== previous.moving || state.demolition !== previous.demolition) {
+          state.moving !== previous.moving || state.demolition !== previous.demolition || state.upper !== previous.upper) {
         this.drawPreview();
       }
     });
@@ -497,6 +507,10 @@ export class WorkshopScene extends Phaser.Scene {
     if (!layoutChanged) return;
     this.drawnMachines = world.machines;
     this.equipment.removeAll(true);
+    this.upperEquipment.removeAll(true);
+    this.upperShadow.clear();
+    this.upperAlerts.clear();
+    this.upperBelts = new Set(world.machines.filter(machine => machine.elevated).map(machine => machine.id));
     this.belts = [];
     this.ports.clear();
     this.alerts.clear();
@@ -514,7 +528,17 @@ export class WorkshopScene extends Phaser.Scene {
       }
       // A belt that leads nowhere; for a tunnel entrance, no exit in range.
       if (isBelt(machine.type) && !links.conveyors.find(conveyor => conveyor.id === machine.id)?.target) {
-        this.drawDeadEnd(this.alerts, machine);
+        this.drawDeadEnd(machine.elevated ? this.upperAlerts : this.alerts, machine);
+      }
+      if (machine.elevated) {
+        // Pillars lift the belt: its shadow falls below and to the right.
+        const left = machine.x * TILE;
+        const top = machine.y * TILE;
+        this.upperShadow.fillStyle(0x050807, 0.42).fillRect(left + 5, top + 7, TILE, TILE);
+        // Two pillar heads show at the corners nearest the shadow.
+        this.upperShadow.fillStyle(0x9aa29a, 1).fillRect(left + 2, top + TILE - 2, 5, 4).fillRect(left + TILE - 5, top + TILE - 2, 5, 4);
+        this.upperEquipment.add(sprite);
+        continue;
       }
       this.equipment.add(sprite);
       for (const port of portsOf(machine)) this.drawPort(this.ports, port);
@@ -613,7 +637,7 @@ export class WorkshopScene extends Phaser.Scene {
     const current = this.positionsOf(world);
     const previous = this.positionsOf(this.previousWorld());
     const progress = this.controls.clock.progress;
-    const belts = Object.values(world.belts);
+    const belts = Object.entries(world.belts);
 
     for (const [id, sprite] of this.unitSprites) {
       if (!current.has(id)) {
@@ -621,7 +645,9 @@ export class WorkshopScene extends Phaser.Scene {
         this.unitSprites.delete(id);
       }
     }
-    for (const belt of belts) {
+    for (const [beltId, belt] of belts) {
+      // Units on an upper conveyor are drawn over the ground level.
+      const layer = this.upperBelts.has(Number(beltId)) ? this.upperUnits : this.units;
       for (const unit of belt) {
         const target = current.get(unit.id);
         if (!target) continue;
@@ -629,9 +655,9 @@ export class WorkshopScene extends Phaser.Scene {
         let sprite = this.unitSprites.get(unit.id);
         if (!sprite) {
           sprite = this.add.image(0, 0, itemKey(unit.item));
-          this.units.add(sprite);
           this.unitSprites.set(unit.id, sprite);
         }
+        if (sprite.parentContainer !== layer) layer.add(sprite);
         sprite.setPosition(from.x + (target.x - from.x) * progress, from.y + (target.y - from.y) * progress);
       }
     }
@@ -659,7 +685,8 @@ export class WorkshopScene extends Phaser.Scene {
     this.outline.clear();
     this.ghost.setVisible(false);
     const world = this.world();
-    const { tool, rotation, hover, selectedId, line } = this.controls.store.getState();
+    const { tool, rotation, hover, selectedId, line, upper } = this.controls.store.getState();
+    const elevated = buildsUpstairs({ tool, upper });
 
     const floor = floorOf(tool);
     if (line && isCableTool(tool)) {
@@ -671,13 +698,13 @@ export class WorkshopScene extends Phaser.Scene {
       const conveyor = isBuildTool(tool) && isConveyor(tool);
       const valid = floor
         ? checkFloor(world, line, floor) === null
-        : checkLine(world, line, isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor') === null;
+        : checkLine(world, line, isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor', elevated) === null;
       for (const tile of line) {
         this.markFootprint({ ...tile, width: 1, height: 1 }, !valid ? 0xff8267 : floor ? FLOOR_COLORS[floor] : 0xbde778, 0.22);
         if (conveyor) this.drawLineArrow(tile);
       }
       const last = line[line.length - 1];
-      if (conveyor && last && !previewTarget(world, last, last.rotation)) this.drawDeadEnd(this.outline, last);
+      if (conveyor && last && !previewTarget(world, last, last.rotation, elevated)) this.drawDeadEnd(this.outline, last);
       return;
     }
 
@@ -726,17 +753,17 @@ export class WorkshopScene extends Phaser.Scene {
     }
 
     if (isBuildTool(tool)) {
-      const placement = { ...hover, type: tool, rotation };
+      const placement = { ...hover, type: tool, rotation, ...(elevated ? { elevated } : {}) };
       this.ghost.setTexture(tool).setVisible(true);
       this.positionSprite(this.ghost, placement);
       const error = checkBuild(world, placement);
       this.markFootprint(footprintOf(placement), error ? 0xff8267 : 0xbde778, 0.2);
       for (const port of portsOf(placement)) this.drawPort(this.outline, port);
-      if (isConveyor(tool) && !previewTarget(world, placement, rotation)) this.drawDeadEnd(this.outline, placement);
+      if (isConveyor(tool) && !previewTarget(world, placement, rotation, elevated)) this.drawDeadEnd(this.outline, placement);
       return;
     }
 
-    const pointed = machineAt(world, hover);
+    const pointed = machineAt(world, hover, upper);
     if (pointed && pointed.id !== selectedId) {
       this.markFootprint(footprintOf(pointed), tool === 'demolish' ? 0xff8267 : tool === 'move' ? 0xbde778 : 0xa7e6da, 0.15);
     } else if (!pointed && fitsMap(world, { ...hover, width: 1, height: 1 })) {

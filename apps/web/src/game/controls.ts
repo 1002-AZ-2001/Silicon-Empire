@@ -1,4 +1,4 @@
-import { FLOOR_TYPES, LOANS, MACHINE_TYPES, PURCHASE, isLineType } from '@silicon-empire/game-data';
+import { FLOOR_TYPES, LOANS, MACHINE_TYPES, PURCHASE, isConveyor, isLineType } from '@silicon-empire/game-data';
 import type {
   EraId, FloorType, HouseChip, LineType, RegionId, LoanId, MilestoneId, ResearchId, PcDesign, ProductModel, Specialty, SupplierId, TechId,
 } from '@silicon-empire/game-data';
@@ -45,6 +45,11 @@ export function isCableTool(tool: Tool): tool is CableTool {
   return tool === 'cable' || tool === 'uncable';
 }
 
+/** Whether the current tool builds a conveyor on the upper level. */
+export function buildsUpstairs(state: Pick<WorkshopUi, 'tool' | 'upper'>): boolean {
+  return state.upper && isBuildTool(state.tool) && isConveyor(state.tool);
+}
+
 /** Buildings with at least one tile in the rectangle between two corners. */
 export function machinesIn(world: World, from: Tile, to: Tile): Machine[] {
   const area = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(from.x - to.x) + 1, height: Math.abs(from.y - to.y) + 1 };
@@ -77,6 +82,8 @@ interface WorkshopUi {
   area: { readonly from: Tile; readonly to: Tile } | null;
   /** Building picked with the move tool, and the orientation it will have. */
   moving: { readonly id: number; readonly rotation: Rotation } | null;
+  /** Conveyors are built on the upper level, and clicks pick what stands upstairs first. */
+  upper: boolean;
   feedback: Feedback | null;
   zoom: number;
   speed: Speed;
@@ -134,6 +141,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     demolition: [],
     area: null,
     moving: null,
+    upper: false,
     feedback: null,
     zoom: 1,
     speed: initialSpeed,
@@ -219,9 +227,10 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
       return true;
     }
     const type: LineType = isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor';
+    const elevated = buildsUpstairs(store.getState());
     // Priced before building: conveyors the line takes over cost less than new ones.
-    const price = lineCost(view(), line, type);
-    const result = dispatch({ kind: 'build-line', tiles: line, type });
+    const price = lineCost(view(), line, type, elevated);
+    const result = dispatch({ kind: 'build-line', tiles: line, type, ...(elevated ? { elevated } : {}) });
     store.setState({
       feedback: result.ok
         ? {
@@ -452,6 +461,10 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     });
   }
 
+  function toggleUpper() {
+    store.setState({ upper: !store.getState().upper, feedback: null });
+  }
+
   function startArea(tile: Tile) {
     store.setState({ area: { from: tile, to: tile } });
   }
@@ -489,7 +502,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
       return;
     }
     if (isBuildTool(tool)) {
-      const result = dispatch({ kind: 'build', type: tool, ...tile, rotation });
+      const result = dispatch({ kind: 'build', type: tool, ...tile, rotation, ...(buildsUpstairs(store.getState()) ? { elevated: true } : {}) });
       store.setState({
         feedback: result.ok
           ? { kind: 'success', message: ({ t }) => t.feedback.built(t.machines[tool].name) }
@@ -503,7 +516,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     }
 
     const world = view();
-    const id = machineAt(world, tile)?.id ?? null;
+    const id = machineAt(world, tile, store.getState().upper)?.id ?? null;
     if (tool === 'move') {
       const { moving } = store.getState();
       if (!moving) {
@@ -561,7 +574,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,
-    selectTool, aimAt, activateTile, rotate, confirmDemolition, startArea, extendArea, finishArea,
+    selectTool, aimAt, activateTile, rotate, confirmDemolition, startArea, extendArea, finishArea, toggleUpper,
   };
 }
 
