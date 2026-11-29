@@ -24,6 +24,7 @@ import { CompetitionPanel, eventText, newsText } from './CompetitionPanel';
 import { StatsBar } from './StatsBar';
 import { EnergyPanel } from './EnergyPanel';
 import { PlannerPanel, useProductionSample } from './PlannerPanel';
+import { ContractsPanel } from './ContractsPanel';
 import { TownPanel } from './TownMap';
 import { Dialog, Icon, gameTime } from './shared';
 import { useWorld } from './use-world';
@@ -59,6 +60,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
   const competitionOpen = useStore(controls.store, state => state.competitionOpen);
   const energyOpen = useStore(controls.store, state => state.energyOpen);
   const plannerOpen = useStore(controls.store, state => state.plannerOpen);
+  const contractsOpen = useStore(controls.store, state => state.contractsOpen);
   // Sampled every simulated second so that the planner shows a real rate as soon as it opens.
   const outputSample = useProductionSample(world);
   const [townOpen, setTownOpen] = useState(false);
@@ -345,6 +347,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
           <button type="button" className="button" onClick={() => controls.store.setState({ energyOpen: true })}>{t.energy.title}</button>
         )}
         <button type="button" className="button" onClick={() => controls.store.setState({ plannerOpen: true })}>{t.planner.title}</button>
+        <button type="button" className="button" onClick={() => controls.store.setState({ contractsOpen: true })}>{t.contracts.title}</button>
         {career && (
           <>
             <button type="button" className={`button${highlight('bank')}`} onClick={() => controls.store.setState({ bankOpen: true })}>
@@ -426,6 +429,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
         />
       )}
       {energyOpen && <EnergyPanel world={view} controls={controls} onClose={() => controls.store.setState({ energyOpen: false })} />}
+      {contractsOpen && <ContractsPanel world={world} controls={controls} onClose={() => controls.store.setState({ contractsOpen: false })} />}
       {plannerOpen && <PlannerPanel world={view} sample={outputSample} controls={controls} onClose={() => controls.store.setState({ plannerOpen: false })} />}
       {career && competitionOpen && <CompetitionPanel career={career} world={world} controls={controls} onClose={() => controls.store.setState({ competitionOpen: false })} />}
       {career && worldOpen && (

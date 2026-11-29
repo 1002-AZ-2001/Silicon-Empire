@@ -1,13 +1,14 @@
 import {
   CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, STORAGE_UNITS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, inputBatches, outputCapacity, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
   RECEIVING_LEVELS, RESTOCK_MAX_LOTS, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isSplitter, UTILITY_UPGRADES, isBelt, isConveyor, isLineType, ALTERNATE_RECIPES, CLOCK, CLOCK_PRESETS, isClockable, maxClock, perMinute,
-  isComponentMachine,
+  isComponentMachine, isFluid, isRecipeMachine, recipesOf, POWER_PLANTS, DEPOSIT_MACHINES, TIME,
 } from '@silicon-empire/game-data';
 import {
   MERGER_INPUTS, ROUTER_SIDES, alternateUnlocked, buybackValue, conveyorsReplacedBy, dockOutputs, batchTicks, filterSlots, checkRoute, layoutAt, machineRecipe, rampedLineCost, lineRamps, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
   buildCost, holdCapacity, solarPercent, regionalMaterialPercent, scarceItems, upgradeUnlocked,
+  currentMission, isPlant, networkOf, plantKw, pressurized,
 } from '@silicon-empire/simulation';
 import { useState } from 'react';
 import { useStore } from 'zustand';
@@ -352,7 +353,7 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
   const status = productionStatus(world, machine.id);
   return (
     <>
-      {options.length > 1 && !isComponentMachine(machine.type) && (
+      {options.length > 1 && !isComponentMachine(machine.type) && !isRecipeMachine(machine.type) && (
         <div className="order-form">
           <label>
             <span>{t.production.model}</span>
@@ -416,6 +417,7 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
       <RateDetails machine={machine} controls={controls} recipe={recipe} every={every} />
       {isClockable(machine.type) && <ClockForm world={world} machine={machine} controls={controls} />}
       {isComponentMachine(machine.type) && <RecipeChoice world={world} machine={machine} type={machine.type} controls={controls} />}
+      {isRecipeMachine(machine.type) && <RecipeMachineChoice world={world} machine={machine} controls={controls} />}
       <h4 className="inspector-subtitle">{t.production.recipe}</h4>
       {machine.type === 'packager' && <p className="placement-status">{t.production.packagerInputs}</p>}
       <ul className="stock-list" aria-label={t.production.recipe}>
@@ -814,6 +816,105 @@ function Logistics({ world, machine, controls }: { world: World; machine: Machin
   );
 }
 
+/** Recipe machines (v0.31.0): the recipe it runs, chosen while no batch is running. */
+function RecipeMachineChoice({ world, machine, controls }: { world: World; machine: Machine; controls: WorkshopControls }) {
+  const { t } = useI18n();
+  if (!isRecipeMachine(machine.type)) return null;
+  const recipes = Object.entries(recipesOf(machine.type));
+  const current = machine.recipeId ?? recipes[0]?.[0];
+  const running = Boolean(world.production[machine.id]?.batch);
+  return (
+    <div className="order-form">
+      <label>
+        <span>{t.fluids31.recipe}</span>
+        <select value={current} disabled={running} onChange={event => controls.chooseRecipe(machine.id, event.target.value)}>
+          {recipes.map(([id, recipe]) => (
+            <option key={id} value={id}>
+              {t.items[recipe.output]} ← {(Object.entries(recipe.inputs) as [ItemType, number][]).map(([item, count]) => `${count} ${t.items[item]}`).join(' + ')}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+/** Whether a building takes or gives fluids, and so needs a pipe under it. */
+function usesFluids(world: World, machine: Machine): boolean {
+  if (machine.type === 'fluid-tank' || DEPOSIT_MACHINES[machine.type]?.some(kind => kind === 'water' || kind === 'oil' || kind === 'gas-well')) return true;
+  const fuels = POWER_PLANTS[machine.type]?.fuels ?? {};
+  if ((Object.keys(fuels) as ItemType[]).some(isFluid)) return true;
+  const recipe = machineRecipe(world, machine);
+  return recipe !== undefined && (isFluid(recipe.output) || (Object.keys(recipe.inputs) as ItemType[]).some(isFluid));
+}
+
+/** Pipe connection, pressurizer and power plant state of a building (v0.31.0). */
+function FluidDetails({ world, machine }: { world: World; machine: Machine }) {
+  const { t, number } = useI18n();
+  const fluids = usesFluids(world, machine);
+  const plant = isPlant(machine);
+  if (!fluids && !plant) return null;
+  const network = fluids ? networkOf(world, machine.id) : undefined;
+  const burning = world.burners?.[machine.id] ?? 0;
+  const fuels = POWER_PLANTS[machine.type]?.fuels ?? {};
+  return (
+    <div className="room-details">
+      <dl className="machine-stats">
+        {fluids && (
+          <div>
+            <dt>{t.fluids31.onPipe}</dt>
+            <dd className={network ? undefined : 'text-error'}>{network ? t.fluids31.connected : t.fluids31.notConnected}</dd>
+          </div>
+        )}
+        {plant && <div><dt>{t.fluids31.plant}</dt><dd>{t.fluids31.output(plantKw(world, machine))}</dd></div>}
+        {plant && machine.type !== 'geothermal' && (
+          <div>
+            <dt>{t.inspector.state}</dt>
+            <dd className={burning > 0 ? undefined : 'text-error'}>{burning > 0 ? t.fluids31.burning(Math.ceil(burning / TIME.ticksPerSecond)) : t.fluids31.idle}</dd>
+          </div>
+        )}
+        {Object.keys(fuels).length > 0 && (
+          <div>
+            <dt>{t.fluids31.fuels}</dt>
+            <dd>{(Object.entries(fuels) as [ItemType, number][]).map(([item, count]) => `${number(count, 0)} × ${t.items[item]}`).join(' + ')}</dd>
+          </div>
+        )}
+      </dl>
+      {machine.type === 'well-extractor' && !pressurized(world, machine) && <p className="order-hint text-error">{t.fluids31.noPressurizer}</p>}
+    </div>
+  );
+}
+
+/** Home shipping docks without a route: free sale, an accepted contract or the current mission. */
+function ContractForm({ world, dock, controls }: { world: World; dock: Machine; controls: WorkshopControls }) {
+  const { t } = useI18n();
+  const mission = currentMission(world.progress, world.contracts);
+  const value = dock.contract === undefined ? '' : String(dock.contract);
+  return (
+    <div className="order-form">
+      <label>
+        <span>{t.contracts.dock}</span>
+        <select
+          value={value}
+          onChange={event => {
+            const chosen = event.target.value;
+            controls.assignContract(dock.id, chosen === '' ? null : chosen === 'mission' ? 'mission' : Number(chosen));
+          }}
+        >
+          <option value="">{t.contracts.dockNone}</option>
+          {(mission || dock.contract === 'mission') && (
+            <option value="mission">{t.contracts.dockMission}{mission ? ` · ${t.contracts.order(mission.units, t.items[mission.item])}` : ''}</option>
+          )}
+          {world.contracts.active.map(contract => (
+            <option key={contract.id} value={contract.id}>{t.contracts.order(contract.units, t.items[contract.item])} · {t.contracts.progress(contract.delivered, contract.units)}</option>
+          ))}
+        </select>
+      </label>
+      <p className="order-hint">{t.contracts.dockHint}</p>
+    </div>
+  );
+}
+
 /** `world` is the layout shown on the map; `company` the whole company, for what spans every site. */
 export function Inspector({ controls, world, company = world }: { controls: WorkshopControls; world: World; company?: World }) {
   const { tool, hover, rotation, selectedId, selectedParcel, feedback, line, upper } = useStore(controls.store);
@@ -876,8 +977,10 @@ export function Inspector({ controls, world, company = world }: { controls: Work
           {selected?.type === 'headquarters' && <HeadquartersDetails world={world} controls={controls} />}
           {selected?.type === 'lab' && <LabDetails world={world} controls={controls} />}
           {selected && isFurniture(selected.type) && <RoomDetails world={world} machine={selected} />}
+          {selected && <FluidDetails world={world} machine={selected} />}
           {selected && <PowerDetails world={world} machine={selected} controls={controls} />}
           {selected?.type === 'shipping' && <ShippingDetails world={world} controls={controls} />}
+          {selected?.type === 'shipping' && !world.region && !selected.route && <ContractForm world={world} dock={selected} controls={controls} />}
           {selected?.type === 'shipping' && company.sites.length > 0 && (
             <RouteForm key={selected.id} controls={controls} company={company} world={world} dock={selected} />
           )}

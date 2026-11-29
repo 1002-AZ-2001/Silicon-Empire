@@ -3,14 +3,14 @@ import type {
   CampaignSize, EraId, FloorType, HouseChip, MarketId, LineType, RegionId, LoanId, MilestoneId, ProjectId, ComponentMachine, PcDesign, ProductModel, Specialty, SupplierId, TechId,
 } from '@silicon-empire/game-data';
 import {
-  FixedStepClock, SITE_COMMAND_KINDS, cableChanges, cableCost, floorCost, lineCost, rampedLineCost, machineAt, regionalMaterialPercent, repairCost, ownsTile, parcelOf,
+  FixedStepClock, SITE_COMMAND_KINDS, cableChanges, cableCost, pipeChanges, pipeCost, floorCost, lineCost, rampedLineCost, machineAt, regionalMaterialPercent, repairCost, ownsTile, parcelOf,
   footprintOf, parcelPrice, scarceItems, payoff, purchaseCost, siteOf, siteView, turnClockwise,
 } from '@silicon-empire/simulation';
 import { createStore } from 'zustand/vanilla';
 import type { Messages, Translator } from '../i18n';
 import type { ItemType, MachineType } from '@silicon-empire/game-data';
 import type {
-  Command, CommandResult, Company, SmartRule, LineTile, Machine, MergerInput, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
+  Command, CommandResult, Company, ContractAssignment, SmartRule, LineTile, Machine, MergerInput, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
 } from '@silicon-empire/simulation';
 
 /** Shop cart: lots per component, all from one supplier. Kept while the shop is closed. */
@@ -31,8 +31,8 @@ export function cartLines(cart: Cart): PurchaseLine[] {
 export type FloorTool = `floor:${FloorType}`;
 export const FLOOR_TOOLS: readonly FloorTool[] = FLOOR_TYPES.map(floor => `floor:${floor}` as const);
 
-/** Cables are drawn like floors: `cable` lays them, `uncable` removes them. */
-export type CableTool = 'cable' | 'uncable';
+/** Cables and pipes are drawn like floors: `cable` and `pipe` lay them, `uncable` and `unpipe` remove them. */
+export type CableTool = 'cable' | 'uncable' | 'pipe' | 'unpipe';
 
 export type Tool = 'inspect' | MachineType | 'demolish' | 'move' | FloorTool | CableTool;
 
@@ -42,7 +42,16 @@ export function floorOf(tool: Tool): FloorType | null {
 
 /** Tools drawn by dragging: conveyors, walls and floors. */
 export function isCableTool(tool: Tool): tool is CableTool {
-  return tool === 'cable' || tool === 'uncable';
+  return tool === 'cable' || tool === 'uncable' || tool === 'pipe' || tool === 'unpipe';
+}
+
+export function isPipeTool(tool: Tool): tool is 'pipe' | 'unpipe' {
+  return tool === 'pipe' || tool === 'unpipe';
+}
+
+/** Whether a cable or pipe tool lays rather than removes. */
+export function lays(tool: CableTool): boolean {
+  return tool === 'cable' || tool === 'pipe';
 }
 
 /** Whether the current tool builds a conveyor on the upper level. */
@@ -104,6 +113,7 @@ interface WorkshopUi {
   competitionOpen: boolean;
   energyOpen: boolean;
   plannerOpen: boolean;
+  contractsOpen: boolean;
   /** Site abroad shown on the map; null for the home workshop. */
   site: RegionId | null;
   cart: Cart;
@@ -164,6 +174,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     competitionOpen: false,
     energyOpen: false,
     plannerOpen: false,
+    contractsOpen: false,
     site: null,
     cart: EMPTY_CART,
   }));
@@ -230,7 +241,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
       return true;
     }
     if (isCableTool(tool)) {
-      cable(line, tool === 'cable');
+      cable(line, tool);
       return true;
     }
     const type: LineType = isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor';
@@ -250,8 +261,20 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     return true;
   }
 
-  function cable(tiles: readonly Tile[], laying: boolean) {
+  function cable(tiles: readonly Tile[], tool: CableTool) {
     const world = view();
+    const laying = lays(tool);
+    if (isPipeTool(tool)) {
+      const count = pipeChanges(world, tiles, laying).length;
+      const cost = laying ? pipeCost(world, tiles) : 0;
+      const result = dispatch(laying ? { kind: 'lay-pipe', tiles } : { kind: 'remove-pipe', tiles });
+      store.setState({
+        feedback: result.ok
+          ? { kind: 'success', message: ({ t, money }) => laying ? t.fluids31.pipesLaid(count, money(cost)) : t.fluids31.pipesRemoved(count) }
+          : { kind: 'error', message: errorMessage(result.reason) },
+      });
+      return;
+    }
     const count = cableChanges(world, tiles, laying).length;
     const cost = laying ? cableCost(world, tiles) : 0;
     const result = dispatch(laying ? { kind: 'lay-cable', tiles } : { kind: 'remove-cable', tiles });
@@ -295,6 +318,11 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   const setRules = (id: number, rules: readonly [SmartRule, SmartRule, SmartRule]) => report(dispatch({ kind: 'set-rules', id, rules }));
  const setOutputFilter = (id: number, port: number, item: ItemType | null) => report(dispatch({ kind: 'set-output-filter', id, port, item }));
   const takeOut = (id: number, item: ItemType, count: number, mode: 'recover' | 'sell') => report(dispatch({ kind: 'take-out', id, item, count, mode }));
+  const chooseRecipe = (id: number, recipe: string) => report(dispatch({ kind: 'choose-recipe', id, recipe }));
+  // Contracts belong to the company: their commands act on the home workshop.
+  const acceptContract = (offer: number) => report(simulation.dispatch({ kind: 'accept-contract', offer }));
+  const abandonContract = (contract: number) => report(simulation.dispatch({ kind: 'abandon-contract', contract }));
+  const assignContract = (id: number, contract: ContractAssignment | null) => report(simulation.dispatch({ kind: 'assign-contract', id, contract }));
   /** Selects a machine of the layout shown and centres the map on it. */
   function inspectMachine(id: number) {
     const machine = view().machines.find(candidate => candidate.id === id);
@@ -542,7 +570,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
       return;
     }
     if (isCableTool(tool)) {
-      cable([tile], tool === 'cable');
+      cable([tile], tool);
       return;
     }
     if (isBuildTool(tool)) {
@@ -616,6 +644,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   return {
     store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, launchCampaign, setPriority, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
     setClock, setModules, setRecipe, chooseAlternate, measuredRate, inspectMachine, setRules, takeOut, setOutputFilter,
+    chooseRecipe, acceptContract, abandonContract, assignContract,
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,

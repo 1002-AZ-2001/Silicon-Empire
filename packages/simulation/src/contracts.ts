@@ -3,6 +3,7 @@ import type { ItemType, Mission } from '@silicon-empire/game-data';
 import { addItems } from './inventory';
 import type { Inventory } from './inventory';
 import { producersOf } from './planner';
+import { orderableItems } from './progress';
 import type { Progress } from './progress';
 import type { World } from './world';
 
@@ -66,22 +67,25 @@ function random(seed: number): () => number {
 
 /**
  * Offers of the board for month `index`: items the company can make (one of its unlocked machines makes
- * them) that buyers order, each at most once, with a quantity, a premium and a due date drawn the same
+ * them) but cannot buy, that buyers order, each at most once, with a quantity, a premium and a due date drawn the same
  * way in every game for a given month and set of items.
  */
 export function contractOffers(world: World, index: number, firstId: number): ContractOffer[] {
   const producers = producersOf(world);
-  const candidates = ITEM_TYPES.filter(item => CONTRACT_ITEMS[item] && producers.has(item));
+  // Buyers order what the company makes and cannot buy: a bought unit resold at a premium would be free money.
+  const orderable = orderableItems(world.progress, world.research);
+  const candidates = ITEM_TYPES.filter(item => CONTRACT_ITEMS[item] && producers.has(item) && !orderable.has(item));
   const draw = random(Math.imul(index + 1, 2_654_435_761));
   const offers: ContractOffer[] = [];
   const pool = [...candidates];
   while (offers.length < CONTRACTS.offers && pool.length > 0) {
     const item = pool.splice(Math.floor(draw() * pool.length), 1)[0]!;
     const entry = CONTRACT_ITEMS[item]!;
+    // Rewards in whole units of money.
     const units = entry.minUnits + Math.floor(draw() * (entry.maxUnits - entry.minUnits + 1));
     const premium = CONTRACTS.minPremium + Math.floor(draw() * (CONTRACTS.maxPremium - CONTRACTS.minPremium + 1));
     const months = CONTRACTS.minMonths + Math.floor(draw() * (CONTRACTS.maxMonths - CONTRACTS.minMonths + 1));
-    offers.push({ id: firstId + offers.length, item, units, rewardCents: Math.ceil(entry.unitCents * units * premium / 100), months });
+    offers.push({ id: firstId + offers.length, item, units, rewardCents: Math.ceil(entry.unitCents * units * premium / 10_000) * 100, months });
   }
   return offers;
 }
@@ -134,7 +138,7 @@ export function deliverToContract(
 
 /** Penalty to abandon an accepted contract. */
 export function abandonPenalty(contract: Contract): number {
-  return Math.ceil(contract.rewardCents * CONTRACTS.abandonPercent / 100);
+  return Math.ceil(contract.rewardCents * CONTRACTS.abandonPercent / 10_000) * 100;
 }
 
 /** Shapes and bounds of a contract state; rewards never exceed the dearest premium. */

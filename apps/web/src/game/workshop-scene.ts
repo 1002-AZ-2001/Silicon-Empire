@@ -1,7 +1,7 @@
 import { CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, LAND, MACHINE_TYPES, TIME, WORKSHOP, isBelt, isConveyor, isLineType, recipeOf } from '@silicon-empire/game-data';
 import type { ConveyorType } from '@silicon-empire/game-data';
 import {
-  checkBuild, checkCables, checkMove, depositsOf, checkFloor, checkLine, fitsMap, siteOf, siteView, footprintOf, linksOf, machineAt, neighbour, portsOf, previewTarget, productionStatus,
+  checkBuild, checkCables, checkPipes, checkMove, depositsOf, checkFloor, checkLine, fitsMap, siteOf, siteView, footprintOf, linksOf, machineAt, neighbour, portsOf, previewTarget, productionStatus,
   ownedBounds, parcelBounds, parcelForSale, parcelPrice, powerOf, roomsOf,
 } from '@silicon-empire/simulation';
 import Phaser from 'phaser';
@@ -9,10 +9,11 @@ import { ITEM_ART } from '../art/items';
 import { FLOOR_ART } from '../art/floors';
 import { BELT_ART, BELT_FRAMES, BELT_PERIOD, MACHINE_ART } from '../art/machines';
 import { currentTranslator } from '../i18n';
-import { buildsUpstairs, floorOf, isBuildTool, isCableTool, isDrawTool, machinesIn } from './controls';
+import { buildsUpstairs, floorOf, isBuildTool, isCableTool, isDrawTool, isPipeTool, lays, machinesIn } from './controls';
+import type { CableTool } from './controls';
 import { createFloor } from './floor';
 import { Landscape, RING_TILES, preloadLandscape } from './landscape';
-import type { Direction, FloorType, RegionId, RoomType } from '@silicon-empire/game-data';
+import type { DepositKind, Direction, FloorType, RegionId, RoomType } from '@silicon-empire/game-data';
 import type { Footprint, Machine, Placement, Simulation, Tile, World, WorldPort } from '@silicon-empire/simulation';
 import type { WorkshopControls } from './controls';
 
@@ -142,7 +143,9 @@ export class WorkshopScene extends Phaser.Scene {
     return { source, site, view: site && siteOf(source, site) ? siteView(source, site) : source };
   }
   private cableLayer!: Phaser.GameObjects.Graphics;
+  private pipeLayer!: Phaser.GameObjects.Graphics;
   private drawnCables: World['cables'] | null = null;
+  private drawnPipes: World['pipes'] | null = null;
   private readonly unitSprites = new Map<number, Phaser.GameObjects.Image>();
   private positionCache = new WeakMap<World, Map<number, Point>>();
 
@@ -172,6 +175,7 @@ export class WorkshopScene extends Phaser.Scene {
     this.floorLayer = this.add.container(0, 0).setDepth(0.5);
     this.roomTint = this.add.graphics().setDepth(0.6);
     this.cableLayer = this.add.graphics().setDepth(0.9);
+    this.pipeLayer = this.add.graphics().setDepth(0.85);
     this.roomLabels = this.add.container(0, 0).setDepth(2.6);
     this.land = this.add.graphics().setDepth(2.7);
     this.deposits = this.add.graphics().setDepth(0.95);
@@ -204,6 +208,7 @@ export class WorkshopScene extends Phaser.Scene {
         this.drawnFloors = null;
         this.drawnParcels = null;
         this.drawnCables = null;
+        this.drawnPipes = null;
         this.drawEquipment(this.world());
         this.resetView();
       }
@@ -448,6 +453,28 @@ export class WorkshopScene extends Phaser.Scene {
     }
   }
 
+  /** Pipes under the buildings: a blue line between neighbouring pipe tiles, with a flange on each tile. */
+  private drawPipes(world: World) {
+    if (world.pipes === this.drawnPipes) return;
+    this.drawnPipes = world.pipes;
+    this.pipeLayer.clear();
+    const pipes = new Set(world.pipes ?? []);
+    for (const tile of pipes) {
+      const x = (tile % world.columns + 0.5) * TILE;
+      const y = (Math.floor(tile / world.columns) + 0.5) * TILE;
+      const right = tile % world.columns < world.columns - 1 && pipes.has(tile + 1);
+      const down = pipes.has(tile + world.columns);
+      this.pipeLayer.lineStyle(9, 0x1d3b56, 0.9);
+      if (right) this.pipeLayer.lineBetween(x, y, x + TILE, y);
+      if (down) this.pipeLayer.lineBetween(x, y, x, y + TILE);
+      this.pipeLayer.lineStyle(5, 0x4a96d2, 1);
+      if (right) this.pipeLayer.lineBetween(x, y, x + TILE, y);
+      if (down) this.pipeLayer.lineBetween(x, y, x, y + TILE);
+      this.pipeLayer.fillStyle(0x9aa6b0, 1).fillCircle(x, y, 6);
+      this.pipeLayer.fillStyle(0x4a96d2, 1).fillCircle(x, y, 3.5);
+    }
+  }
+
   /** Veil over the fields of the parcels not owned yet; parcels for sale show their price. */
   private drawLand(world: World) {
     if (world.parcels === this.drawnParcels) return;
@@ -513,7 +540,10 @@ export class WorkshopScene extends Phaser.Scene {
     if (key === this.drawnDeposits) return;
     this.drawnDeposits = key;
     this.deposits.clear();
-    const colors = { 'copper-ore': 0xd08a5a, 'quartz-sand': 0xe6dcb8, 'iron-ore': 0x9a6f62 } as const;
+    const colors: Readonly<Record<DepositKind, number>> = {
+      'copper-ore': 0xd08a5a, 'quartz-sand': 0xe6dcb8, 'iron-ore': 0x9a6f62, coal: 0x3a3a3e,
+      water: 0x4a96d2, oil: 0x2c241e, 'gas-field': 0xb4c8e6, 'gas-well': 0x8ea8cc, geyser: 0xe8eef0,
+    };
     const rings = { poor: 1, normal: 2, rich: 3 } as const;
     for (const deposit of depositsOf(world)) {
       const left = deposit.x * TILE;
@@ -531,6 +561,7 @@ export class WorkshopScene extends Phaser.Scene {
     this.drawLand(world);
     this.drawDeposits(world);
     this.drawCables(world);
+    this.drawPipes(world);
     if (world.machines === this.drawnMachines && world.floors === this.drawnFloors) return;
     const layoutChanged = world.machines !== this.drawnMachines;
     this.drawFloorsAndRooms(world);
@@ -720,8 +751,8 @@ export class WorkshopScene extends Phaser.Scene {
 
     const floor = floorOf(tool);
     if (line && isCableTool(tool)) {
-      const valid = checkCables(world, line, tool === 'cable') === null;
-      for (const tile of line) this.markFootprint({ ...tile, width: 1, height: 1 }, !valid ? 0xff8267 : tool === 'cable' ? 0xf2ce48 : 0x8d948c, 0.25);
+      const valid = networkError(world, line, tool) === null;
+      for (const tile of line) this.markFootprint({ ...tile, width: 1, height: 1 }, !valid ? 0xff8267 : networkColor(tool), 0.25);
       return;
     }
     if (line) {
@@ -771,8 +802,8 @@ export class WorkshopScene extends Phaser.Scene {
     if (!hover) return;
 
     if (isCableTool(tool)) {
-      const error = checkCables(world, [hover], tool === 'cable');
-      this.markFootprint({ ...hover, width: 1, height: 1 }, error ? 0xff8267 : tool === 'cable' ? 0xf2ce48 : 0x8d948c, 0.3);
+      const error = networkError(world, [hover], tool);
+      this.markFootprint({ ...hover, width: 1, height: 1 }, error ? 0xff8267 : networkColor(tool), 0.3);
       return;
     }
 
@@ -800,4 +831,13 @@ export class WorkshopScene extends Phaser.Scene {
       this.markFootprint({ ...hover, width: 1, height: 1 }, 0x859c8e, 0.08);
     }
   }
+}
+
+/** Why a cable or pipe tool cannot act on the tiles, or null. */
+function networkError(world: World, tiles: readonly { x: number; y: number }[], tool: CableTool) {
+  return isPipeTool(tool) ? checkPipes(world, tiles, lays(tool)) : checkCables(world, tiles, lays(tool));
+}
+
+function networkColor(tool: CableTool): number {
+  return !lays(tool) ? 0x8d948c : isPipeTool(tool) ? 0x4a96d2 : 0xf2ce48;
 }

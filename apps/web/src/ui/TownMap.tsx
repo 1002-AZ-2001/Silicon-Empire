@@ -4,9 +4,18 @@ import { useI18n } from '../i18n';
 import { Dialog } from './shared';
 import { scatter } from './map-art';
 import { ViewTrail } from './ViewTrail';
-import type { PlotId } from '@silicon-empire/game-data';
+import type { DepositKind, ItemType, PlotId } from '@silicon-empire/game-data';
+import type { Messages } from '../i18n';
 
-const ORE_COLORS = { 'copper-ore': '#d08a5a', 'quartz-sand': '#e6dcb8', 'iron-ore': '#a47a6c' } as const;
+export const DEPOSIT_COLORS: Readonly<Record<DepositKind, string>> = {
+  'copper-ore': '#d08a5a', 'quartz-sand': '#e6dcb8', 'iron-ore': '#a47a6c', coal: '#3a3a3e',
+  water: '#4a96d2', oil: '#2c241e', 'gas-field': '#b4c8e6', 'gas-well': '#8ea8cc', geyser: '#e8eef0',
+};
+
+/** Name of a deposit: the ore it gives, or the source a pump or plant taps. */
+export function depositName(t: Messages, kind: DepositKind): string {
+  return kind in t.depositNames ? t.depositNames[kind as keyof Messages['depositNames']] : t.items[kind as ItemType];
+}
 
 /** Open ground between the plots and roads, where the town draws trees and houses. */
 const PARKLAND = [
@@ -124,8 +133,8 @@ export function TownMap({ selected, owned, onSelect, onEnter }: {
               const cy = map.y + 2 + (deposit.y / (LAND.parcelSize * 3)) * (map.height - 4);
               return (
                 <g key={index} className="town-deposit" aria-hidden="true">
-                  <circle cx={cx} cy={cy} r="2.6" fill={ORE_COLORS[deposit.ore]} className="town-deposit-glow" />
-                  <path d={`M${cx - 1.5},${cy + 1} L${cx - 0.6},${cy - 1.2} L${cx + 0.7},${cy - 1.4} L${cx + 1.6},${cy + 0.2} L${cx + 0.8},${cy + 1.3} Z`} fill={ORE_COLORS[deposit.ore]} className="town-deposit-rock" />
+                  <circle cx={cx} cy={cy} r="2.6" fill={DEPOSIT_COLORS[deposit.ore]} className="town-deposit-glow" />
+                  <path d={`M${cx - 1.5},${cy + 1} L${cx - 0.6},${cy - 1.2} L${cx + 0.7},${cy - 1.4} L${cx + 1.6},${cy + 0.2} L${cx + 0.8},${cy + 1.3} Z`} fill={DEPOSIT_COLORS[deposit.ore]} className="town-deposit-rock" />
                 </g>
               );
             })}
@@ -159,7 +168,7 @@ export function PlotDetails({ plot }: { plot: PlotId }) {
         {traits.length === 0 && <li><span>{t.town.noTrait}</span></li>}
         {traits.map(trait => <li key={trait}><span>{t.town.traitNames[trait]}</span><span>{t.town.traitEffects[trait]}</span></li>)}
         {deposits.map((deposit, index) => (
-          <li key={index}><span>{t.items[deposit.ore]}</span><span>{t.town.purities[deposit.purity]}</span></li>
+          <li key={index}><span>{depositName(t, deposit.ore)}</span><span>{t.town.purities[deposit.purity]}</span></li>
         ))}
       </ul>
     </div>

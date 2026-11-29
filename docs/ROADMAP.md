@@ -85,6 +85,10 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.27.0** ajoute les cadences réglables, les recettes alternatives de la presse et de la graveuse, le débit par produit et un planificateur avec diagnostic sur le site affiché.
 
+**v0.31.0** ajoute les contrats (tableau mensuel, quai réservé, échéance) et une chaîne de missions, les fluides par tuyau (pompes, pressuriseur, réservoirs), onze machines à recettes, six centrales électriques et quatre branches de déblocage.
+
+**Prochaines étapes choisies** : v0.32 refait l’interface (inspiration jeux de gestion urbaine, sans reprise d’éléments) avec une vue 3D en temps réel ; v0.33 ajoute un monde aléatoire par graine (relief, rivières, gisements), l’installation en trois étapes, des bâtiments de niveau 1 à 5, le trafic et une ville vivante.
+
 **v0.30.0** porte le quai de réception jusqu’en Mk5 (5 sorties, 1 600 unités), avec sorties réservées par composant, réassort de 4 à 8 articles et jusqu’à 5 lots, et déchargement prioritaire des livraisons économiques.
 
 **v0.29.0** agrandit les tampons des machines (4/6/8 lots selon le niveau), permet de retirer ou revendre les objets d’une machine, ajoute le répartiteur intelligent (règles par sortie, trop-plein) et le remplacement des convoyeurs par un bâtiment posé dessus.

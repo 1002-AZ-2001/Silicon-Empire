@@ -64,6 +64,30 @@ import chipGpu from './items/chip-gpu.png';
 import copperOre from './items/copper-ore.png';
 import quartzSand from './items/quartz-sand.png';
 import ironOre from './items/iron-ore.png';
+import coalArt from './items/coal.png';
+import waterArt from './items/water.png';
+import crudeOilArt from './items/crude-oil.png';
+import fuelArt from './items/fuel.png';
+import nitrogenArt from './items/nitrogen.png';
+import woodPelletsArt from './items/wood-pellets.png';
+import fuelRodArt from './items/fuel-rod.png';
+import nuclearWasteArt from './items/nuclear-waste.png';
+import fusionCoreArt from './items/fusion-core.png';
+import copperIngotArt from './items/copper-ingot.png';
+import ironIngotArt from './items/iron-ingot.png';
+import rawSiliconArt from './items/raw-silicon.png';
+import steelArt from './items/steel.png';
+import copperWireArt from './items/copper-wire.png';
+import steelSheetArt from './items/steel-sheet.png';
+import plasticPelletsArt from './items/plastic-pellets.png';
+import plasticHousingArt from './items/plastic-housing.png';
+import solderPasteArt from './items/solder-paste.png';
+import emptyCanisterArt from './items/empty-canister.png';
+import waterCanisterArt from './items/water-canister.png';
+import fuelCanisterArt from './items/fuel-canister.png';
+import dopedWaferArt from './items/doped-wafer.png';
+import quantumChipArt from './items/quantum-chip.png';
+import serverModuleArt from './items/server-module.png';
 import type { ItemType } from '@silicon-empire/game-data';
 
 export const ITEM_ART: Record<ItemType, string> = {
@@ -133,4 +157,28 @@ export const ITEM_ART: Record<ItemType, string> = {
   'copper-ore': copperOre,
   'quartz-sand': quartzSand,
   'iron-ore': ironOre,
+  'coal': coalArt,
+  'water': waterArt,
+  'crude-oil': crudeOilArt,
+  'fuel': fuelArt,
+  'nitrogen': nitrogenArt,
+  'wood-pellets': woodPelletsArt,
+  'fuel-rod': fuelRodArt,
+  'nuclear-waste': nuclearWasteArt,
+  'fusion-core': fusionCoreArt,
+  'copper-ingot': copperIngotArt,
+  'iron-ingot': ironIngotArt,
+  'raw-silicon': rawSiliconArt,
+  'steel': steelArt,
+  'copper-wire': copperWireArt,
+  'steel-sheet': steelSheetArt,
+  'plastic-pellets': plasticPelletsArt,
+  'plastic-housing': plasticHousingArt,
+  'solder-paste': solderPasteArt,
+  'empty-canister': emptyCanisterArt,
+  'water-canister': waterCanisterArt,
+  'fuel-canister': fuelCanisterArt,
+  'doped-wafer': dopedWaferArt,
+  'quantum-chip': quantumChipArt,
+  'server-module': serverModuleArt,
 };

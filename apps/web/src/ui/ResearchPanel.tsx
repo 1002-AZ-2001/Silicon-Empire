@@ -28,6 +28,7 @@ export function effectLabel(t: Messages, effect: ResearchEffect): string {
     case 'rejection': return t.research.rejectionEffect(effect.every);
     case 'mk3': return t.research.mk3Effect;
     case 'dock-hub': return t.research.dockHubEffect;
+    case 'branch': return t.research.branchEffect(effect.unlocks.machines.length);
   }
 }
 
