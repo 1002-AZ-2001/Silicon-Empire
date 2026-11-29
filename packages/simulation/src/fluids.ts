@@ -1,3 +1,5 @@
+import { PIPES } from '@silicon-empire/game-data';
+import { powerRatio } from './power';
 import type { Machine, World } from './world';
 import { footprintOf } from './world';
 
@@ -53,4 +55,18 @@ export function pipeNetworks(world: Pick<World, 'pipes' | 'machines' | 'columns'
 /** Network a building stands on, if any. */
 export function networkOf(world: Pick<World, 'pipes' | 'machines' | 'columns' | 'rows'>, id: number): PipeNetwork | undefined {
   return pipeNetworks(world).find(network => network.machines.includes(id));
+}
+
+/** Whether a pressurizer with power stands within `pressurizerRange` tiles of a well head (centre to centre). */
+export function pressurized(world: World, well: Machine): boolean {
+  const centre = (machine: Machine) => {
+    const { x, y, width, height } = footprintOf(machine);
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+  const at = centre(well);
+  return world.machines.some(machine => {
+    if (machine.type !== 'pressurizer' || powerRatio(world, machine) <= 0) return false;
+    const other = centre(machine);
+    return Math.abs(other.x - at.x) <= PIPES.pressurizerRange && Math.abs(other.y - at.y) <= PIPES.pressurizerRange;
+  });
 }

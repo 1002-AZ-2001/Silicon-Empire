@@ -240,7 +240,7 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
   'biomass-burner': { width: 2, height: 2, costCents: 150_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }] },
   'coal-generator': { width: 3, height: 2, costCents: 600_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }] },
   'fuel-generator': { width: 3, height: 2, costCents: 1_200_000, capacity: 0, ports: [] },
-  geothermal: { width: 2, height: 2, costCents: 2_000_000, capacity: 0, ports: [] },
+  geothermal: { width: 2, height: 2, costCents: 1_200_000, capacity: 0, ports: [] },
   'nuclear-plant': {
     width: 4, height: 4, costCents: 15_000_000, capacity: 0,
     ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],

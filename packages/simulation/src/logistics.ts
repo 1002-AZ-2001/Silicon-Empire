@@ -7,7 +7,7 @@ import type { Inventory } from './inventory';
 import { chipsOf, eraOf, machineRecipe, milestoneDone, stillNeeded } from './progress';
 import type { Progress } from './progress';
 import { LEVELS, ROLE_EFFECTS, WEAR } from '@silicon-empire/game-data';
-import { pipeNetworks } from './fluids';
+import { pipeNetworks, pressurized } from './fluids';
 import { fuelRoom } from './plants';
 import { contractTakes, deliverToContract, refreshContracts } from './contracts';
 import { finishAnalysis, holdCapacity, projectTicks, researchPartsDone, researchStillNeeded } from './research';
@@ -695,7 +695,9 @@ function stepLayout(world: World, company: boolean): World {
       }
     }
     const stock = stocks[id] ?? {};
-    const ready = Object.entries(recipe.inputs).every(([item, count]) => (stock[item as ItemType] ?? 0) >= (count ?? 0));
+    // A well head draws gas only near a running pressurizer.
+    const ready = Object.entries(recipe.inputs).every(([item, count]) => (stock[item as ItemType] ?? 0) >= (count ?? 0)) &&
+      (machine?.type !== 'well-extractor' || pressurized(world, machine));
     // Without an operator where staffing is required, without power or broken down, no new batch starts.
     const duration = machine ? productionTicks({ ...world, wear }, machine, recipe, operator?.skill) : null;
     if (!batch && ready && (operator || !required) && duration !== null) {

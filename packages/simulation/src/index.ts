@@ -21,3 +21,5 @@ export * from './planner';
 export * from './rates';
 export * from './production-planning';
 export * from './contracts';
+export * from './fluids';
+export * from './plants';
