@@ -1,17 +1,17 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  CLOCK, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
-  Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ResearchId,
-  SupplierId, CampaignSize, Deposit, MarketId, OreType, PlotId, Purity,
+  Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ProjectId,
+  ComponentMachine, SupplierId, CampaignSize, Deposit, MarketId, OreType, PlotId, Purity,
 } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
 import type { Inventory } from './inventory';
 import { chipsOf, createCareerProgress, createProgress, eraOf, milestoneAvailable, modelUnlocked, orderableItems, unlockedMachines } from './progress';
 import type { Progress } from './progress';
 import { activeCampaign, activeEvents } from './competition';
-import { NO_RESEARCH, capacityOf, holdCapacity, researchAvailable, researchMachines, upgradeUnlocked } from './research';
+import { NO_RESEARCH, alternateUnlocked, capacityOf, holdCapacity, researchAvailable, researchMachines, upgradeUnlocked } from './research';
 import type { ResearchState } from './research';
 import type { Sales } from './sales';
 import { assignBaseOperators, createStaff, postAccepts, severance, staffRequired } from './staff';
@@ -75,6 +75,11 @@ export interface Machine extends Placement {
   readonly purity?: Purity;
   /** Production machines only. Defaults to office, including in older saved workshops. */
   readonly model?: ProductModel;
+  /** Production machines and extractors: clock speed in percent (absent: 100) and cadence modules installed. */
+  readonly clock?: number;
+  readonly modules?: number;
+  /** Component machines and refiners: runs its unlocked alternative recipe. */
+  readonly alternate?: true;
   /** Production machines upgraded after research or licences run their batches faster. Absent means Mk1. */
   readonly level?: UpgradeLevel;
   /** Receiving docks: items its storekeeper keeps in stock, at most four. */
@@ -188,7 +193,8 @@ export interface LineTile extends Tile {
 
 export type Command =
   | ({ readonly kind: 'build' } & Placement)
-  | { readonly kind: 'build-line'; readonly tiles: readonly LineTile[]; readonly type?: LineType; readonly elevated?: boolean }
+  /** With `ramps`, an upper line starting or ending above free ground gets a ramp up or down there. */
+  | { readonly kind: 'build-line'; readonly tiles: readonly LineTile[]; readonly type?: LineType; readonly elevated?: boolean; readonly ramps?: boolean }
   | { readonly kind: 'paint-floor'; readonly tiles: readonly Tile[]; readonly floor: FloorType }
   | { readonly kind: 'buy-parcel'; readonly parcel: number }
   | { readonly kind: 'lay-cable'; readonly tiles: readonly Tile[] }
@@ -208,7 +214,7 @@ export type Command =
   | { readonly kind: 'set-route'; readonly from: Place; readonly id: number; readonly route: Route | null }
   | ({ readonly kind: 'set-subsidiary'; readonly region: RegionId } & SubsidiarySettings)
   | { readonly kind: 'select-milestone'; readonly milestone: MilestoneId | null }
-  | { readonly kind: 'select-research'; readonly research: ResearchId | null }
+  | { readonly kind: 'select-research'; readonly research: ProjectId | null }
   | { readonly kind: 'upgrade'; readonly id: number }
   | { readonly kind: 'start-sale'; readonly model: ProductModel }
   | { readonly kind: 'cancel-sale' }
@@ -217,6 +223,10 @@ export type Command =
   | { readonly kind: 'configure'; readonly id: number; readonly filter: RouterFilter | null; readonly slot?: number }
   | { readonly kind: 'set-priority'; readonly id: number; readonly input: MergerInput | null }
   | { readonly kind: 'set-product-model'; readonly id: number; readonly model: ProductModel }
+  | { readonly kind: 'set-clock'; readonly id: number; readonly clock: number }
+  | { readonly kind: 'set-modules'; readonly id: number; readonly modules: number }
+  | { readonly kind: 'set-recipe'; readonly id: number; readonly alternate: boolean }
+  | { readonly kind: 'choose-alternate'; readonly machine: ComponentMachine }
   | { readonly kind: 'rotate'; readonly id: number }
   | { readonly kind: 'demolish'; readonly id: number }
   | { readonly kind: 'demolish-many'; readonly ids: readonly number[] }
@@ -230,7 +240,7 @@ export type Command =
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
   'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'configure', 'set-priority',
-  'set-product-model', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
+  'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
 
@@ -251,7 +261,7 @@ export type CommandError = BuildError | OrderError | ModelError | SaleError | De
   'missing-machine' | 'not-a-splitter' | 'milestone-unavailable' | 'deliveries-pending' |
   'research-unavailable' | 'not-upgradable' | 'missing-candidate' | 'missing-employee' | 'staff-full' | 'not-staffed' |
   'parcel-unavailable' | 'not-career' | 'specialty-chosen' | 'loan-unavailable' | 'tech-unavailable' | 'bankrupt' | 'era-unavailable' | 'region-unavailable' | 'subsidiary-invalid' |
-  'not-worn' | 'campaign-running';
+  'not-worn' | 'campaign-running' | 'not-clockable' | 'invalid-clock' | 'recipe-locked' | 'not-offered';
 
 export type CommandResult =
   | { readonly ok: true; readonly world: World; readonly machine: Machine | null }
@@ -498,6 +508,52 @@ export function checkLine(world: World, tiles: readonly LineTile[], type: LineTy
   return null;
 }
 
+const AHEAD: readonly Tile[] = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
+
+function ahead(tile: LineTile, steps = 1): Tile {
+  const step = AHEAD[tile.rotation] ?? { x: 0, y: 0 };
+  return { x: tile.x + step.x * steps, y: tile.y + step.y * steps };
+}
+
+function layerAt(world: Pick<World, 'machines'>, tile: Tile, upper: boolean): Machine | undefined {
+  return world.machines.find(machine => containsTile(footprintOf(machine), tile) && layersOf(machine)[upper ? 'upper' : 'ground']);
+}
+
+/**
+ * Ramps an upper line gets: a ramp up on its first tile when the ground there is free and no upper line
+ * leads into it, a ramp down on its last tile when the ground is free and no upper line goes on from it.
+ */
+export function lineRamps(world: World, tiles: readonly LineTile[]): { readonly up: boolean; readonly down: boolean } {
+  const first = tiles[0];
+  const last = tiles[tiles.length - 1];
+  if (!first || !last || tiles.length < 2 || !machineUnlocked(world, 'ramp-up') || !machineUnlocked(world, 'ramp-down')) return { up: false, down: false };
+  const behind = { ...first, rotation: ((first.rotation + 2) % 4) as Rotation };
+  return {
+    up: !layerAt(world, first, false) && !layerAt(world, ahead(behind), true),
+    down: !layerAt(world, last, false) && !layerAt(world, ahead(last), true),
+  };
+}
+
+/** The commands an upper line with ramps comes down to: the ramps, then the upper conveyors between them. */
+function rampedLine(world: World, command: Extract<Command, { kind: 'build-line' }>): Command[] {
+  const { up, down } = lineRamps(world, command.tiles);
+  const first = command.tiles[0]!;
+  const last = command.tiles[command.tiles.length - 1]!;
+  const middle = command.tiles.slice(up ? 1 : 0, down ? -1 : undefined);
+  return [
+    ...up ? [{ kind: 'build', type: 'ramp-up', x: first.x, y: first.y, rotation: first.rotation } as const] : [],
+    ...middle.length > 0 ? [{ kind: 'build-line', tiles: middle, type: command.type, elevated: true } as const] : [],
+    ...down ? [{ kind: 'build', type: 'ramp-down', x: last.x, y: last.y, rotation: last.rotation } as const] : [],
+  ];
+}
+
+/** Price of an upper line with its automatic ramps. */
+export function rampedLineCost(world: World, tiles: readonly LineTile[], type: LineType = 'conveyor'): number {
+  const { up, down } = lineRamps(world, tiles);
+  const middle = tiles.slice(up ? 1 : 0, down ? -1 : undefined);
+  return lineCost(world, middle, type, true) + (up ? buildCost({ type: 'ramp-up' }) : 0) + (down ? buildCost({ type: 'ramp-down' }) : 0);
+}
+
 export function lineCost(world: Pick<World, 'machines'>, tiles: readonly Tile[], type: LineType = 'conveyor', elevated = false): number {
   return tiles.reduce((total, tile) => total + lineTileCost(world, tile, type, elevated), 0);
 }
@@ -656,6 +712,10 @@ export function checkProductModel(world: World, machine: Machine, model: Product
   if (world.production[machine.id]) return 'production-busy';
   if (!fitsInputStock(recipe, world.stocks[machine.id] ?? {})) return 'incompatible-inputs';
   return null;
+}
+
+function replaceMachine(world: World, machine: Machine): World {
+  return { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? machine : candidate) };
 }
 
 function withoutKey<T>(record: Readonly<Record<string, T>>, key: number): Readonly<Record<string, T>> {
@@ -1012,6 +1072,12 @@ export function applyCommand(world: World, command: Command): CommandResult {
     return { ok: true, machine: null, world: { ...world, staff: { ...staff, employees } } };
   }
 
+  if (command.kind === 'choose-alternate') {
+    const { research } = world;
+    if (!research.offer.includes(command.machine)) return { ok: false, reason: 'not-offered' };
+    return { ok: true, machine: null, world: { ...world, research: { ...research, alternates: [...research.alternates, command.machine], offer: [] } } };
+  }
+
   if (command.kind === 'select-research') {
     if (command.research !== null && !researchAvailable(world.progress, world.research, command.research)) {
       return { ok: false, reason: 'research-unavailable' };
@@ -1114,6 +1180,19 @@ export function applyCommand(world: World, command: Command): CommandResult {
     };
   }
 
+  if (command.kind === 'build-line' && command.ramps && command.elevated) {
+    // The ramps and the upper line are built together, or nothing is.
+    let current = world;
+    let machine: Machine | null = null;
+    for (const part of rampedLine(world, command)) {
+      const result = applyCommand(current, part);
+      if (!result.ok) return result;
+      current = result.world;
+      machine = result.machine;
+    }
+    return { ok: true, world: current, machine };
+  }
+
   if (command.kind === 'build-line') {
     const type = command.type ?? 'conveyor';
     if (!isLineType(type)) return { ok: false, reason: 'invalid-line' };
@@ -1202,6 +1281,44 @@ export function applyCommand(world: World, command: Command): CommandResult {
       world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? configured : candidate) },
       machine: configured,
     };
+  }
+
+  if (command.kind === 'set-clock') {
+    if (!isClockable(machine.type)) return { ok: false, reason: 'not-clockable' };
+    if (!Number.isInteger(command.clock) || command.clock < CLOCK.min || command.clock > maxClock(machine.modules ?? 0)) {
+      return { ok: false, reason: 'invalid-clock' };
+    }
+    // The running batch keeps its time; the next one runs at the new speed.
+    const configured: Machine = { ...machine, clock: command.clock };
+    if (command.clock === CLOCK.base) delete (configured as { clock?: number }).clock;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
+  }
+
+  if (command.kind === 'set-modules') {
+    if (!isClockable(machine.type)) return { ok: false, reason: 'not-clockable' };
+    const current = machine.modules ?? 0;
+    if (!Number.isInteger(command.modules) || command.modules < 0 || command.modules > CLOCK.maxModules) return { ok: false, reason: 'invalid-clock' };
+    // Modules are bought at their price and taken back at the same price.
+    const price = (command.modules - current) * CLOCK.moduleCents;
+    if (world.capitalCents < price) return { ok: false, reason: 'insufficient-funds' };
+    const clock = Math.min(machine.clock ?? CLOCK.base, maxClock(command.modules));
+    const configured: Machine = { ...machine, modules: command.modules, clock, paidCents: machine.paidCents + price };
+    if (command.modules === 0) delete (configured as { modules?: number }).modules;
+    if (clock === CLOCK.base) delete (configured as { clock?: number }).clock;
+    return { ok: true, machine: configured, world: { ...replaceMachine(world, configured), capitalCents: world.capitalCents - price } };
+  }
+
+  if (command.kind === 'set-recipe') {
+    if (!isComponentMachine(machine.type)) return { ok: false, reason: 'not-a-producer' };
+    if (command.alternate && !alternateUnlocked(world.progress, world.research, machine.type)) return { ok: false, reason: 'recipe-locked' };
+    if ((machine.alternate === true) === command.alternate) return { ok: true, world, machine };
+    // Like a model switch: the stock must suit the new recipe and no batch may be running.
+    if (world.production[machine.id]) return { ok: false, reason: 'production-busy' };
+    const recipe = recipeOf(machine.type, undefined, null, 'modern', [], undefined, command.alternate);
+    if (!recipe || !fitsInputStock(recipe, world.stocks[machine.id] ?? {})) return { ok: false, reason: 'incompatible-inputs' };
+    const configured: Machine = command.alternate ? { ...machine, alternate: true } : { ...machine };
+    if (!command.alternate) delete (configured as { alternate?: true }).alternate;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
   }
 
   if (command.kind === 'set-restock') {

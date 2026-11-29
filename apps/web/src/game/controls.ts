@@ -1,16 +1,16 @@
 import { FLOOR_TYPES, LOANS, MACHINE_TYPES, PURCHASE, campaignCost, isConveyor, isLineType } from '@silicon-empire/game-data';
 import type {
-  CampaignSize, EraId, FloorType, HouseChip, MarketId, LineType, RegionId, LoanId, MilestoneId, ResearchId, PcDesign, ProductModel, Specialty, SupplierId, TechId,
+  CampaignSize, EraId, FloorType, HouseChip, MarketId, LineType, RegionId, LoanId, MilestoneId, ProjectId, ComponentMachine, PcDesign, ProductModel, Specialty, SupplierId, TechId,
 } from '@silicon-empire/game-data';
 import {
-  FixedStepClock, SITE_COMMAND_KINDS, cableChanges, cableCost, floorCost, lineCost, machineAt, regionalMaterialPercent, repairCost, ownsTile, parcelOf,
+  FixedStepClock, SITE_COMMAND_KINDS, cableChanges, cableCost, floorCost, lineCost, rampedLineCost, machineAt, regionalMaterialPercent, repairCost, ownsTile, parcelOf,
   footprintOf, parcelPrice, scarceItems, payoff, purchaseCost, siteOf, siteView, turnClockwise,
 } from '@silicon-empire/simulation';
 import { createStore } from 'zustand/vanilla';
 import type { Messages, Translator } from '../i18n';
 import type { ItemType, MachineType } from '@silicon-empire/game-data';
 import type {
-  Command, Company, LineTile, Machine, MergerInput, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
+  Command, CommandResult, Company, LineTile, Machine, MergerInput, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
 } from '@silicon-empire/simulation';
 
 /** Shop cart: lots per component, all from one supplier. Kept while the shop is closed. */
@@ -101,6 +101,7 @@ interface WorkshopUi {
   worldOpen: boolean;
   competitionOpen: boolean;
   energyOpen: boolean;
+  plannerOpen: boolean;
   /** Site abroad shown on the map; null for the home workshop. */
   site: RegionId | null;
   cart: Cart;
@@ -159,6 +160,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     worldOpen: false,
     competitionOpen: false,
     energyOpen: false,
+    plannerOpen: false,
     site: null,
     cart: EMPTY_CART,
   }));
@@ -231,8 +233,9 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     const type: LineType = isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor';
     const elevated = buildsUpstairs(store.getState());
     // Priced before building: conveyors the line takes over cost less than new ones.
-    const price = lineCost(view(), line, type, elevated);
-    const result = dispatch({ kind: 'build-line', tiles: line, type, ...(elevated ? { elevated } : {}) });
+    // An upper line gets its ramps where it starts or ends above free ground.
+    const price = elevated ? rampedLineCost(view(), line, type) : lineCost(view(), line, type, elevated);
+    const result = dispatch({ kind: 'build-line', tiles: line, type, ...(elevated ? { elevated, ramps: true } : {}) });
     store.setState({
       feedback: result.ok
         ? {
@@ -278,7 +281,18 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     });
   }
 
-  function selectResearch(research: ResearchId | null) {
+  function report(result: CommandResult) {
+    store.setState({ feedback: result.ok ? null : { kind: 'error', message: errorMessage(result.reason) } });
+  }
+
+  const setClock = (id: number, clock: number) => report(dispatch({ kind: 'set-clock', id, clock }));
+  const setModules = (id: number, modules: number) => report(dispatch({ kind: 'set-modules', id, modules }));
+  const setRecipe = (id: number, alternate: boolean) => report(dispatch({ kind: 'set-recipe', id, alternate }));
+  const chooseAlternate = (machine: ComponentMachine) => report(dispatch({ kind: 'choose-alternate', machine }));
+  /** Units a machine really finished over the last simulated minute, null while measuring. */
+  const measuredRate = (id: number) => simulation.rates.perMinute(id, simulation.getSnapshot().tick);
+
+  function selectResearch(research: ProjectId | null) {
     const result = dispatch({ kind: 'select-research', research });
     if (!result.ok) store.setState({ feedback: { kind: 'error', message: errorMessage(result.reason) } });
   }
@@ -584,6 +598,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
 
   return {
     store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, launchCampaign, setPriority, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
+    setClock, setModules, setRecipe, chooseAlternate, measuredRate,
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,

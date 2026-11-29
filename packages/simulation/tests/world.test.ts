@@ -20,7 +20,7 @@ describe('construction', () => {
       machines: [], stocks: {}, belts: {}, routers: {}, production: {},
       progress: { sandbox: true, completed: [], active: null, delivered: {} },
       sales: { active: null, completed: [] },
-      design: null, deliveries: [], research: { active: null, delivered: {}, analysing: null, completed: [] },
+      design: null, deliveries: [], research: { active: null, delivered: {}, analysing: null, completed: [], alternates: [], offer: [] },
       staff: {
         employees: [], candidates: candidatesFor(0), pool: 0, nextEmployeeId: 1, paidCents: 0,
         nextPayday: STAFF.payPeriodTicks, nextPool: STAFF.poolRefreshTicks,

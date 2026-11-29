@@ -122,6 +122,65 @@ export function isOre(item: ItemType): item is OreType {
   return (ORES as readonly ItemType[]).includes(item);
 }
 export type ComponentMachine = keyof typeof COMPONENT_RECIPES;
+export const COMPONENT_MACHINES = Object.keys(COMPONENT_RECIPES) as ComponentMachine[];
+
+/**
+ * One alternative recipe per component machine and refiner, unlocked by analysing prototypes at the
+ * laboratory. Each trades one input, the speed or the quantities against the standard recipe.
+ */
+export const ALTERNATE_RECIPES = {
+  // Film capacitors: copper only, no ceramic, but slower.
+  'capacitor-press': { inputs: { 'copper-foil': 3 }, output: 'capacitor-reel', ticks: 300 },
+  // Thin etching: half the copper, twice the time.
+  'pcb-etcher': { inputs: { 'fiberglass-sheet': 1, 'copper-foil': 1 }, output: 'bare-pcb', ticks: 480 },
+  // Iron-core winding: raw iron ore instead of ferrite cores.
+  'coil-winder': { inputs: { 'copper-foil': 3, 'iron-ore': 2 }, output: 'transformer', ticks: 480 },
+  // Dense layout: more capacitors replace the transformer.
+  'smt-line': { inputs: { 'bare-pcb': 1, 'capacitor-reel': 4 }, output: 'circuit-board', ticks: 720 },
+  // Bare-die memory: a second wafer replaces the substrate.
+  'ram-fab': { inputs: { 'silicon-wafer': 2 }, output: 'chip-ram', ticks: 420 },
+  // Fast processor run: one more wafer, a fifth faster.
+  'cpu-fab': { inputs: { 'silicon-wafer': 3, 'chip-substrate': 1 }, output: 'chip-cpu', ticks: 480 },
+  // Copper interposer: one substrate less, copper foil instead, slower.
+  'gpu-fab': { inputs: { 'silicon-wafer': 2, 'chip-substrate': 1, 'copper-foil': 2 }, output: 'chip-gpu', ticks: 720 },
+  // Fast refining: twice the speed for half as much ore again per unit.
+  'copper-mill': { inputs: { 'copper-ore': 3 }, output: 'copper-foil', ticks: 60 },
+  // Iron-fluxed firing: half the sand, one iron ore, slower.
+  kiln: { inputs: { 'quartz-sand': 1, 'iron-ore': 1 }, output: 'ceramic-powder', ticks: 160 },
+  'ferrite-furnace': { inputs: { 'iron-ore': 3 }, output: 'ferrite-core', ticks: 80 },
+} as const satisfies Record<ComponentMachine, Recipe>;
+
+/** Refiners: their alternatives are the only ones outside a career. */
+export const REFINERS = ['copper-mill', 'kiln', 'ferrite-furnace'] as const satisfies readonly ComponentMachine[];
+
+/**
+ * Clock speed of production machines and extractors, in percent. Each cadence module raises the
+ * ceiling by `modulePoints`; power grows faster than speed (see `clockPowerPercent`).
+ */
+export const CLOCK = {
+  min: 10,
+  base: 100,
+  modulePoints: 50,
+  maxModules: 3,
+  moduleCents: 300_000,
+} as const;
+
+/** Machines with a clock: production lines, component machines, refiners and extractors. */
+export function isClockable(type: MachineType): boolean {
+  return type === 'extractor' || type in RECIPES || isComponentMachine(type);
+}
+
+export function maxClock(modules: number): number {
+  return CLOCK.base + CLOCK.modulePoints * modules;
+}
+
+/**
+ * Power drawn at a clock speed, in percent of the nominal power: (clock / 100) ^ 1.5, rounded.
+ * Written with a square root so the result is the same on every engine.
+ */
+export function clockPowerPercent(clock: number): number {
+  return Math.round(clock * Math.sqrt(clock) / 10);
+}
 
 export function isComponentMachine(type: MachineType): type is ComponentMachine {
   return type in COMPONENT_RECIPES;
@@ -153,10 +212,11 @@ export function withHouseChips(
  */
 export function recipeOf(
   type: MachineType, model: ProductModel = 'office', design?: PublishedDesign | null, era: EraId = 'modern',
-  chips: readonly HouseChip[] = [], ore?: OreType,
+  chips: readonly HouseChip[] = [], ore?: OreType, alternate = false,
 ): Recipe | undefined {
   // An extractor digs the ore of the deposit it stands on, without inputs.
   if (type === 'extractor') return ore ? { inputs: {}, output: ore, ticks: EXTRACTION.ticks } : undefined;
+  if (alternate) return isComponentMachine(type) ? ALTERNATE_RECIPES[type] : undefined;
   const recipe = baseRecipe(type, model, design, era);
   return recipe && type === 'assembler' && chips.length > 0 ? { ...recipe, inputs: withHouseChips(recipe.inputs, chips) } : recipe;
 }
@@ -176,6 +236,14 @@ function baseRecipe(type: MachineType, model: ProductModel, design: PublishedDes
   if (type === 'tester') return { inputs: { 'pc-custom': 1 }, output: 'pc-custom-tested', ticks: 240 };
   if (type === 'packager') return { inputs: { 'pc-custom-tested': 1, carton: 1 }, output: 'pc-custom-packaged', ticks: 160 };
   return undefined;
+}
+
+/** Batches are timed in ticks at 20 ticks per second; rates are shown per minute. */
+export const TICKS_PER_MINUTE = 1_200;
+
+/** Units per minute of `count` units every `ticks` ticks. */
+export function perMinute(count: number, ticks: number): number {
+  return count * TICKS_PER_MINUTE / ticks;
 }
 
 export const PRODUCTION = {

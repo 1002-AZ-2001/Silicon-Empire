@@ -4,10 +4,10 @@ import {
 import type { Direction, EraId, MachineLevel, ItemType, PortDefinition, Recipe, SubsidiaryProduct } from '@silicon-empire/game-data';
 import { addItems, inputRoom, inventoryTotal, mergeInventories, mostStocked } from './inventory';
 import type { Inventory } from './inventory';
-import { chipsOf, eraOf, milestoneDone, stillNeeded } from './progress';
+import { chipsOf, eraOf, machineRecipe, milestoneDone, stillNeeded } from './progress';
 import type { Progress } from './progress';
-import { LEVELS, RESEARCH, ROLE_EFFECTS, WEAR } from '@silicon-empire/game-data';
-import { holdCapacity, researchPartsDone, researchStillNeeded } from './research';
+import { LEVELS, ROLE_EFFECTS, WEAR } from '@silicon-empire/game-data';
+import { finishAnalysis, holdCapacity, projectTicks, researchPartsDone, researchStillNeeded } from './research';
 import type { ResearchState } from './research';
 import { acceptsSale } from './sales';
 import { advanceAbroad, marketOfProduct } from './abroad';
@@ -107,7 +107,11 @@ function isRouter(machine: Machine | undefined): machine is Machine & { type: 's
 }
 
 /** Where a unit leaving `from` towards `direction` goes, given the building on the next tile. */
-function receiverOf(next: Tile, receiver: Machine | undefined, direction: Direction): BeltTarget | null {
+/**
+ * What a unit leaving towards `direction` enters on tile `next`. Belts enter buildings through their input
+ * ports; a splitter or merger set against a building that takes units feeds it through any edge (`anyEdge`).
+ */
+function receiverOf(next: Tile, receiver: Machine | undefined, direction: Direction, anyEdge = false): BeltTarget | null {
   if (!receiver) return null;
   // Units reach a tunnel exit only through its tunnel, and the foot of a ramp down only from above.
   if (receiver.type === 'tunnel-exit' || receiver.type === 'ramp-down') return null;
@@ -118,8 +122,8 @@ function receiverOf(next: Tile, receiver: Machine | undefined, direction: Direct
   if (receiver.type === 'merger') {
     return direction === opposite(receiver.rotation) ? null : { kind: 'router', id: receiver.id };
   }
-  const entry = portsOf(receiver).find(port =>
-    port.kind === 'input' && port.side === opposite(direction) && port.tile.x === next.x && port.tile.y === next.y);
+  const inputs = portsOf(receiver).filter(port => port.kind === 'input');
+  const entry = anyEdge ? inputs[0] : inputs.find(port => port.side === opposite(direction) && port.tile.x === next.x && port.tile.y === next.y);
   return entry ? { kind: 'stock', id: receiver.id } : null;
 }
 
@@ -146,9 +150,9 @@ function computeLinks(world: Layout): Links {
       }
     }
   }
-  const targetFrom = (tile: Tile, direction: Direction, upper = false) => {
+  const targetFrom = (tile: Tile, direction: Direction, upper = false, anyEdge = false) => {
     const next = neighbour(tile, direction);
-    return upper ? upperReceiverOf(above(next), direction) : receiverOf(next, at(next), direction);
+    return upper ? upperReceiverOf(above(next), direction) : receiverOf(next, at(next), direction, anyEdge);
   };
 
   const feeds = new Map<number, Direction[]>();
@@ -171,7 +175,7 @@ function computeLinks(world: Layout): Links {
   });
 
   const outputs = world.machines.flatMap(machine => {
-    const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
+    const recipe = machineRecipe(world, machine);
     return portsOf(machine).flatMap((port): Links['outputs'][number][] => {
       if (port.kind === 'input') return [];
       const target = targetFrom(port.tile, port.side);
@@ -189,7 +193,7 @@ function computeLinks(world: Layout): Links {
     const [left, front, right] = routerSides(router.rotation);
     const outputSides = router.type === 'splitter' ? [left, front, right] : [front];
     const outputs = outputSides.map(side => {
-      const target = targetFrom(router, side);
+      const target = targetFrom(router, side, false, true);
       if (target?.kind !== 'belt' && target?.kind !== 'stock') return null;
       feed(target, side);
       return target;
@@ -206,7 +210,7 @@ function computeLinks(world: Layout): Links {
   });
 
   const producers = world.machines.flatMap(machine => {
-    const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
+    const recipe = machineRecipe(world, machine);
     return recipe ? [{ id: machine.id, recipe }] : [];
   });
 
@@ -323,9 +327,9 @@ export function canReceive(
   if (machine.type === 'shipping') {
     return acceptsSale(world.sales, item) || (world.progress.career !== undefined && marketPrice(item) !== undefined);
   }
-  if (machine.type === 'lab') return researchStillNeeded(world.research, item) > 0;
+  if (machine.type === 'lab') return researchStillNeeded(world.progress, world.research, item) > 0;
   const stock = world.stocks[id] ?? {};
-  const recipe = recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
+  const recipe = machineRecipe(world, machine);
   if (recipe) return inputRoom(recipe, stock, item) > 0;
   return holdCapacity(world.progress, world.research, machine) - inventoryTotal(stock) > 0;
 }
@@ -680,13 +684,13 @@ function stepLayout(world: World, company: boolean): World {
       const remaining = Math.max(0, research.analysing.remaining - 1 - upgrade - researchBoost(world));
       research = remaining > 0
         ? { ...research, analysing: { ...research.analysing, remaining } }
-        : { ...research, analysing: null, completed: [...research.completed, research.analysing.id] };
+        : finishAnalysis(progress, research, research.analysing.id);
     }
-    if (research.active && !research.analysing && researchPartsDone(research, research.active)) {
+    if (research.active && !research.analysing && researchPartsDone(progress, research, research.active)) {
       const started = research.active;
       const delivered = { ...research.delivered };
       delete delivered[started];
-      research = { ...research, active: null, delivered, analysing: { id: started, remaining: RESEARCH[started].ticks } };
+      research = { ...research, active: null, delivered, analysing: { id: started, remaining: projectTicks(started) } };
     }
 
     if (progress.active && milestoneDone(progress, progress.active)) {

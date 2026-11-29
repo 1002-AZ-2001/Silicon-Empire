@@ -17,3 +17,5 @@ export * from './competition';
 export * from './sites';
 export * from './transfers';
 export * from './stats';
+export * from './planner';
+export * from './rates';
