@@ -806,7 +806,13 @@ test('achemine un lot du quai au casier et restaure les unités en transit', asy
   await startWorkshop(page, 'Atelier logistique');
   await page.keyboard.press('p');
   await expect(speed('Pause')).toHaveAttribute('aria-pressed', 'true');
-  // The clock may have run a second while the 3D view loaded: it stays still once paused.
+  // The clock may have run a second while the 3D view loaded: it stays still once paused. Panels refresh
+  // in groups while time passes; wait for the last refresh after the pause.
+  await expect.poll(async () => {
+    const before = await time().textContent();
+    await page.waitForTimeout(300);
+    return before === await time().textContent();
+  }).toBe(true);
   const startedAt = await time().textContent();
 
   await page.getByRole('button', { name: /^Réception/ }).click();
