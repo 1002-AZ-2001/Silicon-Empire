@@ -10,6 +10,17 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Cadences et recettes v0.27.0
+
+La cadence se règle à 50, 75, 100, 125 ou 150 %. La durée nominale d’un lot est divisée par ce facteur et arrondie au tick supérieur. La demande électrique est multipliée par ce facteur et arrondie au kW supérieur. Une presse Mk1 à 150 % réclame 18 kW et atteint 7,5 lots standard par minute lorsque les entrées et la sortie suivent.
+
+| Machine | Recette standard | Variante | Durée standard / alternative à 100 % |
+|---|---|---|---:|
+| Presse à condensateurs | 2 céramiques + 1 cuivre (70 €) | 1 céramique + 2 cuivres (65 €) | 12 s / 15 s |
+| Graveuse de circuits | 1 stratifié + 2 cuivres (80 €) | 2 stratifiés + 1 cuivre (100 €) | 15 s / 12 s |
+
+Les variantes réduisent le besoin d’une matière. L’autre matière, le temps de cycle et les prix locaux déterminent le meilleur choix pour la chaîne.
+
 ## Terrains et extraction v0.26.0
 
 | Terrain | Parcelles | Prix | Atouts |

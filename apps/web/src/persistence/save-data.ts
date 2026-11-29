@@ -1,6 +1,6 @@
 import {
   BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
-  publishedDesignSchema,
+  PRODUCTION_CADENCES, publishedDesignSchema,
 } from '@silicon-empire/game-data';
 import {
   DEFAULT_COMPANY, MERGER_INPUTS, ROTATIONS, createCompetition, ROUTER_SIDES, candidatesFor, checkIntegrity, createStaff, withRequiredStaff,
@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -957,7 +957,7 @@ const machinesV26 = z.array(worldV25.machines.element.extend({
 
 /** Version 26 (v0.26.0): the plot bought at the start, and extractors with their deposit's ore. */
 const saveV26 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(26),
   ...header,
   world: z.strictObject({
     ...worldV25,
@@ -970,10 +970,40 @@ const saveV26 = z.strictObject({
 /** Earlier workshops stand on the old workshop plot, which needs no field. */
 function migrateV25(value: unknown): z.input<typeof saveV26> | null {
   const v25 = saveV25.safeParse(value);
-  return v25.success ? { ...v25.data, version: SAVE_VERSION } : null;
+  return v25.success ? { ...v25.data, version: 26 } : null;
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25];
+const worldV26 = saveV26.shape.world.shape;
+const productionStateV26 = worldV26.production.valueType;
+const layoutV27 = {
+  machines: z.array(machinesV26.element.extend({
+    cadence: z.union(PRODUCTION_CADENCES.map(value => z.literal(value))).optional(),
+    alternateRecipe: z.literal(true).optional(),
+  })).max(WORKSHOP.columns * WORKSHOP.rows),
+  production: z.record(machineId, productionStateV26.extend({
+    batch: productionStateV26.shape.batch.unwrap().extend({ duration: count.optional() }).nullable(),
+  })),
+  finished: inventory.optional(),
+};
+
+/** Version 27: machine settings, original batch durations and finished units per layout. */
+const saveV27 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV26,
+    ...layoutV27,
+    sites: z.array(worldV26.sites.element.extend(layoutV27)).max(REGION_IDS.length),
+  }),
+});
+
+/** Existing layouts run at normal cadence with the standard recipe. */
+function migrateV26(value: unknown): z.input<typeof saveV27> | null {
+  const v26 = saveV26.safeParse(value);
+  return v26.success ? { ...v26.data, version: SAVE_VERSION } : null;
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -986,7 +1016,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV26.safeParse(current);
+  const decoded = saveV27.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

@@ -137,7 +137,7 @@ describe('contrôle qualité professionnel', () => {
     expect(checkIntegrity(world)).toBe(true);
     world = advance(world, PROFESSIONAL_RECIPES.tester.ticks + 1);
     expect(productionStatus(world, 1)).toBe('reject-blocked');
-    expect(world.production[1]?.batch).toEqual({ item: rejected, remaining: 0 });
+    expect(world.production[1]?.batch).toEqual({ item: rejected, remaining: 0, duration: PROFESSIONAL_RECIPES.tester.ticks });
     expect(world.stocks[3]).toBeUndefined();
 
     world = run(world, { kind: 'build', type: 'conveyor', x: 12, y: 10, rotation: 1 });

@@ -1,10 +1,10 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  ALTERNATE_RECIPES, DEFAULT_CADENCE, ELEVATED, PLOTS, PLOT_EFFECTS, PRODUCTION_CADENCES, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ResearchId,
-  SupplierId, CampaignSize, Deposit, MarketId, OreType, PlotId, Purity,
+  SupplierId, CampaignSize, Deposit, MarketId, OreType, PlotId, ProductionCadence, Purity, Recipe,
 } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
 import type { Inventory } from './inventory';
@@ -18,7 +18,7 @@ import { assignBaseOperators, createStaff, postAccepts, severance, staffRequired
 import type { Employee, StaffState } from './staff';
 import type { Floors } from './rooms';
 import { regionOpen, validSubsidiarySettings } from './abroad';
-import { HOME_ONLY_MACHINES, allMachines, createSite, layoutAt, regionalMaterialPercent, siteOf, siteView, withSite } from './sites';
+import { HOME_ONLY_MACHINES, SITE_LAYOUT_KEYS, allMachines, createSite, layoutAt, regionalMaterialPercent, siteOf, siteView, withSite } from './sites';
 import { NO_TRANSFERS, validRoute } from './transfers';
 import type { Place, Route, TransferState } from './transfers';
 import type { Site } from './sites';
@@ -75,6 +75,9 @@ export interface Machine extends Placement {
   readonly purity?: Purity;
   /** Production machines only. Defaults to office, including in older saved workshops. */
   readonly model?: ProductModel;
+  /** Speed and electrical demand of production, relative to the configured machine level. */
+  readonly cadence?: ProductionCadence;
+  readonly alternateRecipe?: true;
   /** Production machines upgraded after research or licences run their batches faster. Absent means Mk1. */
   readonly level?: UpgradeLevel;
   /** Receiving docks: items its storekeeper keeps in stock, at most four. */
@@ -120,8 +123,8 @@ export interface Ledger {
 
 /** State of a production machine. Its input buffer is its entry in `stocks`. */
 export interface ProductionState {
-  /** Unit being made: its inputs are already consumed. */
-  readonly batch: { readonly item: ItemType; readonly remaining: number } | null;
+  /** Inputs are already consumed. Batches saved before v0.27 lack the original duration. */
+  readonly batch: { readonly item: ItemType; readonly remaining: number; readonly duration?: number } | null;
   /** Finished units waiting for the output port. */
   readonly output: Inventory;
 }
@@ -150,6 +153,8 @@ export interface World {
   readonly routers: Readonly<Record<string, RouterState>>;
   /** Production machine states by machine id. Idle machines with an empty output are absent. */
   readonly production: Readonly<Record<string, ProductionState>>;
+  /** Units that have reached the finished buffer of a machine on this layout. */
+  readonly finished?: Inventory;
   readonly progress: Progress;
   readonly sales: Sales;
   readonly design: PublishedDesign | null;
@@ -217,6 +222,8 @@ export type Command =
   | { readonly kind: 'configure'; readonly id: number; readonly filter: RouterFilter | null; readonly slot?: number }
   | { readonly kind: 'set-priority'; readonly id: number; readonly input: MergerInput | null }
   | { readonly kind: 'set-product-model'; readonly id: number; readonly model: ProductModel }
+  | { readonly kind: 'set-cadence'; readonly id: number; readonly cadence: ProductionCadence }
+  | { readonly kind: 'set-alternate-recipe'; readonly id: number; readonly alternate: boolean }
   | { readonly kind: 'rotate'; readonly id: number }
   | { readonly kind: 'demolish'; readonly id: number }
   | { readonly kind: 'demolish-many'; readonly ids: readonly number[] }
@@ -230,7 +237,7 @@ export type Command =
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
   'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'configure', 'set-priority',
-  'set-product-model', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
+  'set-product-model', 'set-cadence', 'set-alternate-recipe', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
 
@@ -251,7 +258,7 @@ export type CommandError = BuildError | OrderError | ModelError | SaleError | De
   'missing-machine' | 'not-a-splitter' | 'milestone-unavailable' | 'deliveries-pending' |
   'research-unavailable' | 'not-upgradable' | 'missing-candidate' | 'missing-employee' | 'staff-full' | 'not-staffed' |
   'parcel-unavailable' | 'not-career' | 'specialty-chosen' | 'loan-unavailable' | 'tech-unavailable' | 'bankrupt' | 'era-unavailable' | 'region-unavailable' | 'subsidiary-invalid' |
-  'not-worn' | 'campaign-running';
+  'not-worn' | 'campaign-running' | 'invalid-cadence' | 'recipe-unavailable';
 
 export type CommandResult =
   | { readonly ok: true; readonly world: World; readonly machine: Machine | null }
@@ -644,6 +651,22 @@ export function checkPurchase(world: World, id: number, lines: readonly Purchase
 
 export function checkOrder(world: World, id: number, item: ItemType, supplier: SupplierId = 'express'): CommandError | null {
   return checkPurchase(world, id, [{ item, supplier, lots: 1 }]);
+}
+
+export function machineRecipe(
+  world: Pick<World, 'design' | 'progress'>, machine: Pick<Machine, 'type' | 'model' | 'ore' | 'alternateRecipe'>,
+): Recipe | undefined {
+  if (machine.alternateRecipe) return ALTERNATE_RECIPES[machine.type];
+  return recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
+}
+
+export function checkAlternateRecipe(world: World, machine: Machine, alternate: boolean): CommandError | null {
+  if (!ALTERNATE_RECIPES[machine.type]) return 'recipe-unavailable';
+  const recipe = machineRecipe(world, { ...machine, alternateRecipe: alternate ? true : undefined });
+  if (!recipe) return 'recipe-unavailable';
+  if ((machine.alternateRecipe === true) === alternate) return null;
+  if (world.production[machine.id]?.batch) return 'production-busy';
+  return fitsInputStock(recipe, world.stocks[machine.id] ?? {}) ? null : 'incompatible-inputs';
 }
 
 /** A model switch keeps the existing stock and cannot change a running or finished batch. */
@@ -1204,6 +1227,32 @@ export function applyCommand(world: World, command: Command): CommandResult {
     };
   }
 
+  if (command.kind === 'set-cadence') {
+    if (!machineRecipe(world, machine)) return { ok: false, reason: 'not-a-producer' };
+    if (!PRODUCTION_CADENCES.includes(command.cadence)) return { ok: false, reason: 'invalid-cadence' };
+    if ((machine.cadence ?? DEFAULT_CADENCE) === command.cadence) return { ok: true, world, machine };
+    const configured = { ...machine };
+    if (command.cadence === DEFAULT_CADENCE) delete configured.cadence;
+    else configured.cadence = command.cadence;
+    return {
+      ok: true, machine: configured,
+      world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? configured : candidate) },
+    };
+  }
+
+  if (command.kind === 'set-alternate-recipe') {
+    const reason = checkAlternateRecipe(world, machine, command.alternate);
+    if (reason) return { ok: false, reason };
+    if ((machine.alternateRecipe === true) === command.alternate) return { ok: true, world, machine };
+    const configured = { ...machine };
+    if (command.alternate) configured.alternateRecipe = true;
+    else delete configured.alternateRecipe;
+    return {
+      ok: true, machine: configured,
+      world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? configured : candidate) },
+    };
+  }
+
   if (command.kind === 'set-restock') {
     if (machine.type !== 'receiving') return { ok: false, reason: 'not-a-dock' };
     const orderable = orderableItems(world.progress);
@@ -1335,10 +1384,14 @@ export function withRequiredStaff(world: World): World {
 
 /** True when both worlds hold the same layout, money and units, whatever their tick. */
 export function sameContents(a: World, b: World): boolean {
-  return a.machines === b.machines && a.stocks === b.stocks && a.belts === b.belts && a.routers === b.routers &&
-    a.production === b.production && a.progress === b.progress && a.research === b.research &&
+  const sameSites = a.sites.length === b.sites.length && a.sites.every((site, index) => {
+    const other = b.sites[index];
+    return other && site.region === other.region && SITE_LAYOUT_KEYS.every(key => site[key] === other[key]);
+  });
+  return sameSites && SITE_LAYOUT_KEYS.every(key => a[key] === b[key]) &&
+    a.progress === b.progress && a.research === b.research && a.transfers === b.transfers &&
     a.ledger === b.ledger && a.sales === b.sales && a.design === b.design && a.deliveries === b.deliveries &&
-    a.staff.employees === b.staff.employees && a.staff.paidCents === b.staff.paidCents && a.floors === b.floors &&
-    a.parcels === b.parcels && a.cables === b.cables && a.wear === b.wear && a.utilities === b.utilities && a.company === b.company &&
+    a.staff.employees === b.staff.employees && a.staff.paidCents === b.staff.paidCents &&
+    a.wear === b.wear && a.utilities === b.utilities && a.company === b.company &&
     (a.deliveries.length === 0 || a.tick === b.tick) && a.capitalCents === b.capitalCents;
 }
