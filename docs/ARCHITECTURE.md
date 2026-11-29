@@ -4,7 +4,7 @@
 
 - `packages/game-data` définit la taille de l’atelier, le capital de départ et le catalogue validé avec Zod.
 - `packages/simulation` contient le monde et les commandes de construction, rotation et démolition. Il fonctionne sans navigateur.
-- `apps/web` héberge le menu et les outils React, la scène Phaser, le stockage IndexedDB et les sprites de construction. Zustand conserve l’outil, l’orientation de l’aperçu et la sélection. React et Phaser lisent le même instantané du monde.
+- `apps/web` héberge le menu et les outils React, la scène de l’atelier (Phaser jusqu’en v0.31, Three.js depuis v0.32), le stockage IndexedDB et les sprites de construction. Zustand conserve l’outil, l’orientation de l’aperçu et la sélection. React et la scène lisent le même instantané du monde.
 - `tests/e2e` exécute les parcours Chromium sur le site compilé. Vitest vérifie les règles et le décodage des sauvegardes.
 
 Une commande acceptée publie un nouvel instantané. Une commande refusée conserve le précédent. Le moteur traite les commandes dans l’ordre de réception, sans horloge ni tirage aléatoire pour ce jalon. Une machine possède un identifiant croissant, un type de catalogue, une case d’ancrage, une orientation et son prix payé en centimes. La rotation avance d’un quart de tour dans le sens horaire depuis le nord et conserve l’ancrage en haut à gauche de l’emprise. Les coordonnées internes commencent à zéro, les coordonnées affichées à un.
@@ -19,7 +19,7 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Une bande mesure 20 unités de longueur. Une unité occupe les positions 0 à 19 et avance d’une unité par tick, à 10 unités au moins de la précédente. À la fin de la bande, elle passe au convoyeur suivant en conservant son excédent, entre dans un stock, ou attend. La saturation remonte ainsi jusqu’au quai.
 - Ordre d’un tick : convoyeurs par identifiant croissant (transfert de l’unité de tête puis avance), puis sorties des machines par identifiant croissant. Une unité déplacée pendant le tick ne bouge plus avant le tick suivant. Une machine libère d’abord le premier composant du catalogue disponible.
 - `FixedStepClock` convertit le temps réel en ticks entiers (20 par seconde × vitesse 0, 1, 2 ou 5) et limite le rattrapage à 10 ticks par image. `Simulation.advance` publie un seul événement `tick` par lot ; les commandes publient `command`. Le résultat ne dépend que des commandes et du nombre de ticks, pas du découpage des lots.
-- Phaser redessine les équipements et les ports seulement quand la disposition change. Les unités sont interpolées entre l’état du tick précédent et l’état courant. React regroupe les rafraîchissements dus au temps (200 ms au plus) et applique immédiatement ceux des commandes.
+- La scène (Phaser, puis Three.js depuis v0.32) redessine les équipements et les ports seulement quand la disposition change. Les unités sont interpolées entre l’état du tick précédent et l’état courant. React regroupe les rafraîchissements dus au temps (200 ms au plus) et applique immédiatement ceux des commandes.
 - Le format de sauvegarde v2 ajoute l’horloge, les stocks, les bandes et le registre ; le format v3 (v0.2.1) ajoute les répartiteurs, fusionneurs et filtres. Les sauvegardes v1 et v2 sont migrées à la lecture sans réécriture de l’enregistrement d’origine. `checkIntegrity` vérifie les emprises, les capacités, l’espacement des bandes, l’unicité des unités, la conservation des composants (achetés = stockés + transportés + mis au rebut) et le capital engagé. Un atelier repris démarre en pause.
 
 ## Répartiteurs et fusionneurs (v0.2.1)
@@ -37,7 +37,7 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Ordre d’un tick : convoyeurs, nœuds, machines de production (avancer le lot, ranger le produit fini si la sortie a de la place, démarrer un lot si toutes les entrées sont là), sorties des machines, puis validation du jalon actif s’il est complet (récompense créditée).
 - Entrées : une machine de production n’accepte que les ingrédients de sa recette, dans la limite de deux lots ; la Direction n’accepte que les pièces encore nécessaires à l’objectif ; un stockage accepte tout dans sa capacité. Une machine de production ne libère que ses produits finis.
 - Déblocages : `unlockedMachines` et `orderableItems` (module `progress.ts`) limitent la construction (`locked`) et les commandes. La Direction est unique (`unique`). `checkIntegrity` rejoue l’ordre des jalons et refuse un bâtiment non débloqué.
-- Interface : outils filtrés par déblocage (raccourcis 1 à 9 puis 0 dans l’ordre affiché), panneau de progression, détail de production et objectif de la Direction dans l’inspecteur, voyants d’état dessinés par Phaser.
+- Interface : outils filtrés par déblocage (raccourcis 1 à 9 puis 0 dans l’ordre affiché), panneau de progression, détail de production et objectif de la Direction dans l’inspecteur, voyants d’état dessinés par la scène.
 
 ## Contrat phare et modèles de production (v0.3.1)
 
@@ -64,6 +64,15 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les machines utilisent la révision active du modèle sur mesure. Une nouvelle révision peut prendre le relais après la sortie des produits précédents et la fin des commandes associées. Les reçus de vente gardent leur propre copie de la nomenclature.
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
+
+## Vue 3D en temps réel (v0.32.0)
+
+- Three.js 0.187.0 (épinglé, publié le 30/10/2026) remplace Phaser. `game/workshop-scene.ts` garde la même API pour l’interface (`resetView`, `zoomBy`) et les mêmes gestes (clic, glisser au clic droit, tracé de lignes, sélection par zone, ZQSD/WASD, molette).
+- `scene3d/camera.ts` : caméra orthographique (`CameraRig`). Une unité = une case, x vers l’est, z vers le sud. Vue isométrique (inclinaison `atan(1/√2)`, quatre quarts de tour) ou vue de dessus, avec exactement 32 px par case à 100 % et le nord en haut : les règles de bornage et l’échelle de l’ancienne carte 2D y sont conservées. La case sous le pointeur vient d’un rayon projeté sur le plan du sol (ou de l’étage quand on construit à l’étage).
+- `scene3d/buildings.ts` : chaque bâtiment est un bloc à la taille de son emprise, hauteur par type, son dessin sur le toit (tourné avec lui), ses côtés à la couleur moyenne du dessin ; les convoyeurs sont des tapis plats dont l’impression défile (une texture par niveau et forme, décalée pour tous à la fois) ; à l’étage, sur deux piliers. Géométries et matériaux partagés.
+- `scene3d/scenery.ts` : sol en béton répété, trottoir, route, réverbères, champs et arbres instanciés selon la saison, murs extérieurs de l’usine. `scene3d/assets.ts` charge toutes les images avant la première image et calcule les couleurs moyennes.
+- Rendu à la demande : une image n’est dessinée que si la vue, la disposition, l’aperçu, les voyants, les unités ou les tapis ont changé. Sur un rendu logiciel (SwiftShader, llvmpipe), ni ombres ni anticrénelage. Sans WebGL, la carte affiche un message au lieu de rester vide. Le jeu de bureau active `--enable-unsafe-swiftshader` : depuis Chrome 139, Chromium ne retombe plus seul sur son rendu logiciel pour WebGL ; la fenêtre n’affiche que les pages du jeu ([Intent to Remove: SwiftShader Fallback](https://groups.google.com/a/chromium.org/g/blink-dev/c/yhFguWS_3pM)).
+- État d’interface : `topView` et `viewTurn` dans le store, mémorisés dans `localStorage` (`silicon-empire:view`), lecture et écriture protégées. Les tests e2e passent en vue de dessus pour garder leurs coordonnées de cases.
 
 ## Contrats, fluides, machines à recettes et centrales (v0.31.0)
 
@@ -185,7 +194,7 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 
 ## Décor et paysage (v0.14.0)
 
-- `apps/web/src/game/landscape.ts` : décor purement visuel, hors simulation. Une couronne de 8 tuiles autour du terrain (trottoir, route, champs) et des champs sur les parcelles non achetées. Les décors sont placés par un bruit pseudo-aléatoire de la tuile et dessinés avec des `Blitter` Phaser (une feuille de sprites par saison). La saison vient du mois : `careerDate` en carrière, `tick / CALENDAR.monthTicks` ailleurs. Le paysage est redessiné quand la saison ou les parcelles changent.
+- `apps/web/src/game/landscape.ts` : décor purement visuel, hors simulation. Une couronne de 8 tuiles autour du terrain (trottoir, route, champs) et des champs sur les parcelles non achetées. Les décors sont placés par un bruit pseudo-aléatoire de la tuile (`decorAt`) ; depuis v0.32, `scene3d/scenery.ts` les dessine en formes 3D instanciées, colorées selon la saison. La saison vient du mois : `careerDate` en carrière, `tick / CALENDAR.monthTicks` ailleurs. Le paysage est redessiné quand la saison ou les parcelles changent.
 - Meuble `plant` (`FURNITURE`) : `roomsOf` compte les plantes ; `plantMorale` s’ajoute au moral des managers à la paie (`ROOMS.plantMorale`, `ROOMS.maxPlantMorale`). Pas de nouveau format de sauvegarde : le type de bâtiment s’ajoute à l’énumération existante.
 
 ## Époques (v0.13.0)
@@ -279,7 +288,7 @@ La v0.1 utilise Node.js 24, pnpm 11.25.0, Phaser 3.90, React 19.3, Vite 7.3 et T
 | Technologie | Rôle |
 |---|---|
 | TypeScript | Simulation et logique métier |
-| Phaser | Rendu 2D, caméra, entrées |
+| Three.js | Rendu 3D de l’atelier, caméra, sélection des cases (Phaser 2D jusqu’en v0.31) |
 | React + Vite | Interfaces et compilation |
 | Zustand | État UI, pas la vérité du monde |
 | Zod | Validation des catalogues et sauvegardes |
@@ -291,7 +300,7 @@ La v0.1 utilise Node.js 24, pnpm 11.25.0, Phaser 3.90, React 19.3, Vite 7.3 et T
 
 Choisir des versions stables compatibles après lecture des documentations officielles ; verrouiller les dépendances. Pas de service cloud obligatoire. Pas de serveur applicatif imposé au MVP. Le frontend est servi statiquement.
 
-Flux : interaction → commande validée → simulation → événements/snapshots → rendu Phaser et UI React. Le moteur est indépendant du DOM, du rendu et du stockage. Une seule source de vérité ; React ne doit pas actualiser toutes ses vues à chaque frame. Les données (catalogues, recettes, paramètres) sont découplées du code d’interface. Prévoir une abstraction de persistance et un passage possible vers un Web Worker sans l’imposer prématurément.
+Flux : interaction → commande validée → simulation → événements/snapshots → rendu Three.js et UI React. Le moteur est indépendant du DOM, du rendu et du stockage. Une seule source de vérité ; React ne doit pas actualiser toutes ses vues à chaque frame. Les données (catalogues, recettes, paramètres) sont découplées du code d’interface. Prévoir une abstraction de persistance et un passage possible vers un Web Worker sans l’imposer prématurément.
 
 ## 15. Structure indicative du dépôt
 ```
@@ -336,7 +345,7 @@ Navigateur → reverse proxy Caddy → frontend. Domaine configurable, pas de do
 Sécurité serveur future : validation d’entrée, hachage des mots de passe, requêtes SQL paramétrées, limitation de débit, contrôle d’accès par utilisateur, cookies sécurisés, secrets hors Git via environnement, conteneurs non privilégiés, ports minimaux, exports et journalisation. Ne pas exposer les services administratifs inutilement. Pas de microtransactions ni dépendance à un service payant pour jouer.
 
 ## 19. Références techniques
-- Phaser : https://docs.phaser.io/ ; modèle React/TS : https://github.com/phaserjs/template-react-ts
+- Three.js : https://threejs.org/docs/ (caméra orthographique : https://threejs.org/docs/pages/OrthographicCamera.html) ; Phaser (jusqu’en v0.31) : https://docs.phaser.io/
 - React : https://react.dev/ ; TypeScript : https://www.typescriptlang.org/ ; Vite : https://vite.dev/
 - IndexedDB : https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
 - Docker : https://docs.docker.com/ ; GitHub CLI : https://cli.github.com/

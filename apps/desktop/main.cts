@@ -15,6 +15,10 @@ const ORIGIN = `${SCHEME}://${HOST}`;
 const SITE = path.join(__dirname, '..', '..', 'dist');
 const RELEASES = 'https://github.com/1002-AZ-2001/Silicon-Empire/releases';
 
+// The workshop's 3D view needs WebGL. Without a usable graphics card, Chromium only falls back to its
+// software renderer when asked to; this window only ever shows the game's own pages.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);

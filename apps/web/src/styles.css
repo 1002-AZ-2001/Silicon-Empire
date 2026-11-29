@@ -1235,3 +1235,7 @@ kbd {
 /* v0.29.0: smart splitter rules. */
 .smart-rule { display: grid; gap: 4px; margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; }
 .smart-rule legend { padding: 0 4px; color: var(--muted); font-size: .76rem; }
+
+/* v0.32.0: the left turn shows the rotate icon mirrored. */
+.turn-icon { display: inline-flex; }
+.turn-left { transform: scaleX(-1); }
