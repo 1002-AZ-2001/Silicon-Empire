@@ -311,12 +311,16 @@ test('fait passer une ligne à l’étage au-dessus d’un convoyeur, entre deux
   await page.keyboard.press('e');
   await expect(upper).toHaveAttribute('aria-pressed', 'true');
   const before = await capital(page).innerText();
+  // The line ends above free ground: a ramp down is laid there automatically.
   await drag([32, 33], [32, 31]);
-  await expect(page.getByText(`3 convoyeurs construits pour ${euros(240)}.`)).toBeVisible();
+  await expect(page.getByText(`3 convoyeurs construits pour ${euros(310)}.`)).toBeVisible();
   await expect(capital(page)).not.toHaveText(before);
   await page.getByRole('button', { name: /^Rampe ↓/ }).click();
   await clickTile(page, 32, 30);
   await expect(equipment(page)).toHaveText('12');
+  await page.keyboard.press('i');
+  await clickTile(page, 32, 31);
+  await expect(inspector(page).getByRole('heading', { name: 'Rampe descendante' })).toBeVisible();
   await page.keyboard.press('i');
   await clickTile(page, 32, 32);
   await expect(inspector(page).locator('.machine-stats').first()).toContainText('NiveauÉtage');
@@ -324,6 +328,77 @@ test('fait passer une ligne à l’étage au-dessus d’un convoyeur, entre deux
   await clickTile(page, 32, 32);
   await expect(inspector(page).locator('.machine-stats').first()).toContainText('SensEst');
   await expect(inspector(page).locator('.machine-stats').first()).toContainText('NiveauSol');
+});
+
+test('pose seul les rampes d’une ligne à l’étage tracée au-dessus d’un convoyeur', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Rampes');
+  await page.getByRole('button', { name: /^Convoyeur/ }).first().click();
+  const drag = async (from: [number, number], to: [number, number]) => {
+    const a = await tileAtCenterZoom(page, ...from);
+    const b = await tileAtCenterZoom(page, ...to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag([29, 32], [35, 32]);
+  await expect(equipment(page)).toHaveText('7');
+  await page.keyboard.press('e');
+  await drag([32, 34], [32, 30]);
+  await expect(equipment(page)).toHaveText('12');
+  await page.keyboard.press('e');
+  await page.keyboard.press('i');
+  await clickTile(page, 32, 34);
+  await expect(inspector(page).getByRole('heading', { name: 'Rampe montante' })).toBeVisible();
+  await clickTile(page, 32, 30);
+  await expect(inspector(page).getByRole('heading', { name: 'Rampe descendante' })).toBeVisible();
+});
+
+test('règle la cadence avec des modules, choisit la recette alternative et planifie un débit', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Cadence');
+  await page.getByRole('button', { name: /^Four\b/ }).click();
+  await clickTile(page, 30, 30);
+  await page.keyboard.press('i');
+  await clickTile(page, 30, 30);
+  const rates = inspector(page).locator('.rate-stats');
+  await expect(rates).toContainText('Débit nominal10/min Poudre céramique');
+  await expect(rates).toContainText('Débit réel (dernière minute)');
+  await inspector(page).getByRole('button', { name: `Ajouter un module · ${euros(3_000)}` }).click();
+  await expect(inspector(page)).toContainText('Plafond 150');
+  const slider = inspector(page).getByRole('slider', { name: 'Cadence' });
+  await slider.fill('150');
+  await slider.blur();
+  await expect(rates).toContainText('Débit nominal15/min Poudre céramique');
+  await inspector(page).getByRole('combobox', { name: 'Recette' }).selectOption('alternate');
+  await expect(inspector(page).getByRole('combobox', { name: 'Recette' })).toHaveValue('alternate');
+  await expect(rates).toContainText('Minerai de fer');
+
+  await page.getByRole('button', { name: 'Planificateur' }).click();
+  const planner = page.getByRole('dialog', { name: 'Planificateur' });
+  await planner.getByLabel('Produit').selectOption('ceramic-powder');
+  await planner.getByLabel('Débit visé (unités/min)').fill('15');
+  await expect(planner.getByRole('table', { name: 'Calculateur' })).toContainText('2 (1,5)75');
+  await planner.getByRole('tab', { name: 'Bilan de l’usine' }).click();
+  await expect(planner.getByRole('table', { name: 'Bilan de l’usine' })).toContainText('Poudre céramique');
+  await planner.getByRole('button', { name: 'Fermer' }).click();
+});
+
+test('passe de la ville à l’usine par le fil de navigation ou le terrain', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Navigation');
+  await page.getByRole('group', { name: 'Vue' }).getByRole('button', { name: 'Ville' }).click();
+  const town = page.getByRole('dialog', { name: 'Ville' });
+  const trail = town.getByRole('navigation', { name: 'Navigation' });
+  await expect(trail.getByText('Ville')).toHaveAttribute('aria-current', 'page');
+  await expect(trail.getByRole('button', { name: 'Monde' })).toBeDisabled();
+  await trail.getByRole('button', { name: 'Usine' }).click();
+  await expect(town).toBeHidden();
+  await page.getByRole('group', { name: 'Vue' }).getByRole('button', { name: 'Ville' }).click();
+  await town.getByRole('button', { name: 'Ancien atelier · Entrer dans l’usine' }).click();
+  await expect(town).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Vue' }).getByRole('button', { name: 'Usine' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('affiche les statistiques et améliore un répartiteur collé au quai pour trier deux composants', async ({ page }) => {
@@ -362,7 +437,7 @@ test('achète un terrain de carrière au départ, le retrouve en vue Ville et ne
   await page.getByRole('group', { name: 'Vue' }).getByRole('button', { name: 'Ville' }).click();
   const town = page.getByRole('dialog', { name: 'Ville' });
   await expect(town.getByRole('heading', { name: 'Ancienne carrière' })).toBeVisible();
-  await town.getByRole('button', { name: 'Fermer' }).click();
+  await town.getByRole('button', { name: 'Entrer dans l’usine', exact: true }).click();
   await expect(page.getByRole('group', { name: 'Vue' }).getByRole('button', { name: 'Usine' })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('button', { name: /^Extracteur/ }).click();

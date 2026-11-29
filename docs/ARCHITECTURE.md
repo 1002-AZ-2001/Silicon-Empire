@@ -65,6 +65,15 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Cadence, alternatives, planificateur et liaisons (v0.27.0)
+
+- Données : `CLOCK`, `maxClock`, `clockPowerPercent` (racine carrée, identique sur tous les moteurs), `isClockable`, `ALTERNATE_RECIPES` (une par `ComponentMachine`), `REFINERS`, `PROTOTYPE`/`PROTOTYPES`, `perMinute`, `TICKS_PER_MINUTE`. `recipeOf(…, ore, alternate)`. Deuxième (troisième) port d’entrée des machines à plusieurs ingrédients.
+- Monde : `Machine.clock`, `modules`, `alternate` ; commandes `set-clock`, `set-modules` (prix ajouté à `paidCents`, rendu au retrait), `set-recipe` (machine vide, stock compatible), `choose-alternate`. `machineRecipe(monde, machine)` remplace les appels à `recipeOf` qui dépendent d’une machine. `batchTicks` divise par la cadence, `powerUse` la multiplie par `clockPowerPercent`.
+- Recherche : `ResearchState.alternates` et `offer` ; le projet répétable `prototype` (`ProjectId`) a un coût croissant (`projectCost`) et, à la fin de l’analyse, `finishAnalysis` dépose l’offre (`prototypeOffer`, déterministe). L’intégrité rejoue l’offre et compte les pièces de chaque prototype dans le bilan des unités.
+- Liaisons : `receiverOf(…, anyEdge)` — les sorties des routeurs entrent dans un bâtiment qui a au moins une entrée par n’importe quel bord. `build-line` avec `ramps` pose `ramp-up`/`ramp-down` aux extrémités sur sol libre (`lineRamps`, `rampedLineCost`), en une seule commande atomique.
+- `planner.ts` : `producersOf`, `planProduction` (besoins récursifs, machines entières et cadence, achats, kW), `factoryBalance`, `nominalRate`. `rates.ts` : `RateMeter`, tenu par `Simulation.rates` hors sauvegarde, compte les lots terminés sur les 1 200 derniers ticks.
+- Interface : inspecteur (débits, curseur de cadence, modules, recette), `PlannerPanel`, carte de prototype dans `ResearchPanel`, `ViewTrail`, `map-art.ts` (courbes de Catmull-Rom, arcs, dispersion déterministe) pour les cartes Monde et Ville. Format v27.
+
 ## Terrain, vues et extraction (v0.26.0)
 
 - Données : `PLOTS` (parcelles de départ, prix, atouts, gisements, place sur la carte de la ville), `plotBudget`, `PLOT_EFFECTS` ; minerais `ORES`, puretés `PURITIES`, `EXTRACTION` ; `extractor` et trois raffineries dans `COMPONENT_RECIPES`. `recipeOf(…, ore)` donne la recette de l’extracteur.

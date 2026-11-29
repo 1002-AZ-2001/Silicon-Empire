@@ -416,12 +416,22 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
       {career && bankOpen && (
         <BankPanel world={world} career={career} controls={controls} onClose={() => controls.store.setState({ bankOpen: false })} />
       )}
-      {townOpen && <TownPanel plot={world.plot ?? 'workshop'} onClose={() => setTownOpen(false)} />}
+      {townOpen && (
+        <TownPanel
+          plot={world.plot ?? 'workshop'} career={Boolean(career)}
+          onWorld={() => { setTownOpen(false); controls.store.setState({ worldOpen: true }); }}
+          onFactory={() => { setTownOpen(false); controls.selectSite(null); }}
+        />
+      )}
       {energyOpen && <EnergyPanel world={view} controls={controls} onClose={() => controls.store.setState({ energyOpen: false })} />}
       {plannerOpen && <PlannerPanel world={view} controls={controls} onClose={() => controls.store.setState({ plannerOpen: false })} />}
       {career && competitionOpen && <CompetitionPanel career={career} world={world} controls={controls} onClose={() => controls.store.setState({ competitionOpen: false })} />}
       {career && worldOpen && (
-        <WorldPanel world={world} career={career} controls={controls} onClose={() => controls.store.setState({ worldOpen: false })} />
+        <WorldPanel
+          world={world} career={career} controls={controls} onClose={() => controls.store.setState({ worldOpen: false })}
+          onTown={() => { controls.store.setState({ worldOpen: false }); setTownOpen(true); }}
+          onFactory={() => { controls.store.setState({ worldOpen: false }); controls.selectSite(null); }}
+        />
       )}
       {career && eraOpen && (
         <EraPanel world={world} career={career} controls={controls} onClose={() => controls.store.setState({ eraOpen: false })} />

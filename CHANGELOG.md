@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.27.0 — Cadence, recettes alternatives, planificateur, liaisons et cartes
+
+- **Cadence réglable** : dans l’inspecteur, un curseur règle la vitesse d’une machine de production, d’une raffinerie ou d’un extracteur de 10 % à 100 %. Chaque **module de cadence** (3 000 €, 3 au plus, repris au même prix) relève le plafond de 50 points, jusqu’à 250 %. Le temps de lot est divisé par la cadence ; la puissance suit la cadence à la puissance 1,5 (35 % de la puissance à 50 %, 395 % à 250 %). La cadence s’applique au lot suivant.
+- **Recettes alternatives** : chaque machine de composants et chaque raffinerie a une recette alternative (par exemple condensateur à film : 3 feuilles de cuivre, sans céramique). On les débloque en analysant des **prototypes** au laboratoire : chaque analyse propose deux alternatives encore verrouillées, on en garde une. Le prototype se répète, un peu plus cher à chaque fois (cartes électroniques en carrière, PC bureautiques testés en Classique, où seules les raffineries ont des alternatives). En bac à sable, tout est débloqué. Une machine vide passe d’une recette à l’autre dans l’inspecteur.
+- **Taux par minute** : l’inspecteur affiche le débit nominal (niveau, cadence, pureté du gisement), la consommation de chaque ingrédient par minute et le **débit réel** mesuré sur la dernière minute.
+- **Planificateur** (bouton dans la barre des panneaux) : le calculateur donne, pour un produit et un débit visé, les machines, leur cadence, les achats par minute et la puissance, avec recettes alternatives et « fabriquer plutôt qu’acheter » au choix ; le bilan de l’usine compare production et consommation de chaque objet, nominales et réelles.
+- **Répartiteurs et fusionneurs collés à n’importe quel bord** d’un bâtiment qui reçoit des objets (machine, quai, stockage, laboratoire…) : ils l’alimentent directement, même sans port à cet endroit.
+- **Deux entrées** pour les machines à plusieurs ingrédients : presse à condensateurs, graveuse, bobineuse, raffineries, fonderie de mémoire et établi d’assemblage ; trois pour la ligne CMS. Chaque ingrédient peut arriver par son propre convoyeur, sans bloquer l’autre.
+- **Rampes automatiques** : une ligne tracée à l’étage pose d’elle-même une rampe montante au début et une rampe descendante à la fin quand elles tombent sur un sol libre ; les objets passent ainsi au-dessus des convoyeurs sans pose manuelle.
+- **Navigation Monde › Ville › Usine** : un fil de navigation dans les vues Monde et Ville ; dans la ville, cliquer sur votre terrain (ou « Entrer dans l’usine ») ramène à l’usine ; dans le monde, cliquer deux fois sur votre siège ouvre la ville.
+- **Cartes redessinées** : continents arrondis, océan en dégradé, parallèles, routes en arc animées, siège et usines signalés par un halo, légende ; la ville a son herbe, sa rivière, son autoroute, ses rues, ses maisons, ses arbres, des gisements en roches et une usine dessinée sur votre terrain.
+- La sauvegarde v27 enregistre la cadence, les modules, la recette choisie, les alternatives débloquées et l’offre de prototype en attente.
+
 ## 0.26.0 — Terrain, vues et extraction
 
 - **Acheter son terrain d’abord** : comme dans une simulation de vie, une nouvelle partie commence sur la carte de Valmont. Cinq terrains sont à vendre, de 10 000 € à 20 000 €, avec leur taille et leurs atouts : autoroute (livraisons économiques 25 % plus rapides), rivière (électricité du réseau 25 % moins chère), gisements. L’ancien atelier garde le terrain et le capital des versions précédentes. Ce qui reste du budget de départ devient le capital ; en carrière, la ville accorde 20 000 € pour le terrain.
