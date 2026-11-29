@@ -8,7 +8,10 @@ import type { ItemType } from './items';
 export const SPECIALTIES = ['passives', 'pcb', 'power'] as const;
 export type Specialty = (typeof SPECIALTIES)[number];
 
-export const TECH_IDS = [...SPECIALTIES, 'smt', 'computers', 'automation', 'robotics', 'global', 'semiconductors'] as const;
+export const TECH_IDS = [
+  ...SPECIALTIES, 'smt', 'computers', 'automation', 'robotics', 'global', 'semiconductors',
+  'metallurgy', 'chemistry', 'nuclear', 'advanced-fab',
+] as const;
 export type TechId = (typeof TECH_IDS)[number];
 
 export interface Technology {
@@ -20,6 +23,18 @@ export interface Technology {
   readonly branches: number;
   readonly unlocks: { readonly machines: readonly MachineType[]; readonly items: readonly ItemType[] };
 }
+
+/** Buildings and items of the v0.31.0 branches, shared by career licences and classic research. */
+export const METALLURGY: Technology['unlocks'] = {
+  machines: ['smelter', 'alloy-furnace', 'press', 'assembly-station', 'biomass-burner', 'coal-generator'],
+  items: ['coal', 'wood-pellets', 'copper-ingot', 'iron-ingot', 'steel', 'copper-wire', 'steel-sheet'],
+};
+export const CHEMISTRY: Technology['unlocks'] = {
+  machines: ['water-pump', 'oil-pump', 'pressurizer', 'well-extractor', 'fluid-tank', 'chem-plant', 'mixer', 'canner', 'fuel-generator', 'geothermal'],
+  items: ['raw-silicon', 'plastic-pellets', 'solder-paste', 'empty-canister', 'water-canister', 'fuel-canister'],
+};
+export const NUCLEAR: Technology['unlocks'] = { machines: ['nuclear-plant', 'recycler'], items: ['fuel-rod'] };
+export const FRONTIER: Technology['unlocks'] = { machines: ['fab-line', 'ion-implanter', 'quantum-fab', 'fusion-reactor'], items: [] };
 
 export const TECHNOLOGIES: Readonly<Record<TechId, Technology>> = {
   passives: { costCents: 2_000_000, requires: [], branches: 0, unlocks: { machines: ['capacitor-press'], items: ['ceramic-powder', 'copper-foil'] } },
@@ -47,6 +62,11 @@ export const TECHNOLOGIES: Readonly<Record<TechId, Technology>> = {
     costCents: 15_000_000, requires: ['smt'], branches: 0,
     unlocks: { machines: ['ram-fab', 'cpu-fab', 'gpu-fab'], items: ['silicon-wafer', 'chip-substrate', 'chip-ram', 'chip-cpu', 'chip-gpu'] },
   },
+  // v0.31.0: metals, chemistry and power plants, then the frontier fabs.
+  metallurgy: { costCents: 5_000_000, requires: [], branches: 1, unlocks: METALLURGY },
+  chemistry: { costCents: 8_000_000, requires: ['metallurgy'], branches: 0, unlocks: CHEMISTRY },
+  nuclear: { costCents: 20_000_000, requires: ['chemistry'], branches: 0, unlocks: NUCLEAR },
+  'advanced-fab': { costCents: 25_000_000, requires: ['chemistry', 'semiconductors'], branches: 0, unlocks: FRONTIER },
 };
 
 /** Buildings open from the first day of a career. */

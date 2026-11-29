@@ -1,8 +1,8 @@
 import {
   CAREER_START_MACHINES, ERAS, ERA_IDS, ERA_ITEMS, ITEMS, ITEM_TYPES, MACHINE_TYPES, MILESTONES, MILESTONE_IDS, STANDARD_MODELS, STARTING_ITEMS,
-  STARTING_MACHINES, TECHNOLOGIES, TIERS, eraIndex, eraOfYear, recipeOf,
+  RESEARCH, STARTING_MACHINES, TECHNOLOGIES, TIERS, eraIndex, eraOfYear, recipeOf,
 } from '@silicon-empire/game-data';
-import type { EraId, HouseChip, ItemCategory, ItemType, MachineType, MilestoneId, OreType, ProductModel, PublishedDesign, Recipe, StartYear } from '@silicon-empire/game-data';
+import type { ResearchId, EraId, HouseChip, ItemCategory, ItemType, MachineType, MilestoneId, OreType, ProductModel, PublishedDesign, Recipe, StartYear } from '@silicon-empire/game-data';
 import { createCareer } from './career';
 import type { CareerState } from './career';
 import type { Inventory } from './inventory';
@@ -43,9 +43,9 @@ export function eraOf(progress: Progress): EraId {
 /** Recipe a machine runs in a world: its model, the era and chips, the deposit ore and the chosen recipe. */
 export function machineRecipe(
   world: { readonly design: PublishedDesign | null; readonly progress: Progress },
-  machine: { readonly type: MachineType; readonly model?: ProductModel; readonly ore?: OreType; readonly alternate?: boolean },
+  machine: { readonly type: MachineType; readonly model?: ProductModel; readonly ore?: OreType; readonly alternate?: boolean; readonly recipeId?: string },
 ): Recipe | undefined {
-  return recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore, machine.alternate === true);
+  return recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore, machine.alternate === true, machine.recipeId);
 }
 
 const PC_PART_CATEGORIES: readonly ItemCategory[] = ['cpu', 'gpu', 'ram', 'storage', 'motherboard', 'power-supply', 'case'];
@@ -133,8 +133,13 @@ export function unlockedMachines(progress: Progress): ReadonlySet<MachineType> {
  * Items the receiving dock can order: bought from suppliers and unlocked. In a career, the computers
  * licence opens the PC parts of every era on sale; historical parts are never sold elsewhere.
  */
-export function orderableItems(progress: Progress): ReadonlySet<ItemType> {
+export function orderableItems(progress: Progress, research?: { readonly completed: readonly ResearchId[] }): ReadonlySet<ItemType> {
   const { career } = progress;
+  // Classic research branches open the items their buildings need.
+  const researched = (research?.completed ?? []).flatMap(id => {
+    const { effect } = RESEARCH[id];
+    return effect.kind === 'branch' ? effect.unlocks.items : [];
+  });
   const unlocked = progress.sandbox
     ? ITEM_TYPES.filter(item => !(ERA_ITEMS as readonly ItemType[]).includes(item))
     : career
@@ -142,7 +147,7 @@ export function orderableItems(progress: Progress): ReadonlySet<ItemType> {
         ...career.technologies.flatMap(tech => TECHNOLOGIES[tech].unlocks.items).filter(item => !isPcPart(item)),
         ...career.technologies.includes('computers') ? partsBetween(eraOfYear(career.startYear), career.released) : [],
       ]
-      : [...STARTING_ITEMS, ...progress.completed.flatMap(id => MILESTONES[id].unlocks.items)];
+      : [...STARTING_ITEMS, ...progress.completed.flatMap(id => MILESTONES[id].unlocks.items), ...researched];
   return new Set(unlocked.filter(item => ITEMS[item].unitCostCents !== null));
 }
 

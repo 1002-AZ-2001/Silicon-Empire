@@ -1,7 +1,8 @@
 import { GEOTHERMAL, PIPES, POWER_PLANTS } from '@silicon-empire/game-data';
 import { describe, expect, it } from 'vitest';
-import { applyCommand, checkIntegrity, createWorld, geothermalKw, pipeNetworks, powerOf, step } from '../src';
+import { applyCommand, checkIntegrity, createWorld, geothermalKw, machineUnlocked, orderableItems, pipeNetworks, powerOf, step } from '../src';
 import type { Command, World } from '../src';
+import type { TechId } from '@silicon-empire/game-data';
 
 function run(world: World, command: Command): World {
   const result = applyCommand(world, command);
@@ -75,5 +76,31 @@ describe('centrales', () => {
     expect(Math.max(...values)).toBe(Math.floor(200 * 1.3));
     const world = run(createWorld('sandbox', { plot: 'park' }), { kind: 'build', type: 'geothermal', x: 50, y: 50, rotation: 0 });
     expect(checkIntegrity(world)).toBe(true);
+  });
+});
+
+describe('machines à recettes', () => {
+  it('fond du minerai de cuivre, change de recette sur une machine vide et passe les fluides par tuyau', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build', type: 'press', x: 10, y: 10, rotation: 0 });
+    expect(world.machines[0]?.recipeId).toBeUndefined();
+    world = run(world, { kind: 'choose-recipe', id: 1, recipe: 'steel-sheet' });
+    expect(world.machines[0]?.recipeId).toBe('steel-sheet');
+    expect(applyCommand(world, { kind: 'choose-recipe', id: 1, recipe: 'quantum-chip' })).toEqual({ ok: false, reason: 'not-a-producer' });
+    world = run(world, { kind: 'choose-recipe', id: 1, recipe: 'copper-wire' });
+    expect(world.machines[0]?.recipeId).toBeUndefined();
+    expect(checkIntegrity(world)).toBe(true);
+  });
+
+  it('ouvre les nouvelles branches par licence en carrière et par recherche en classique', () => {
+    const career = createWorld('career');
+    const withTechs = (technologies: TechId[]) => ({ ...career, progress: { ...career.progress, career: { ...career.progress.career!, technologies } } });
+    expect(machineUnlocked(withTechs(['passives']), 'smelter')).toBe(false);
+    expect(machineUnlocked(withTechs(['passives', 'metallurgy']), 'smelter')).toBe(true);
+    expect(machineUnlocked(withTechs(['passives', 'metallurgy', 'chemistry']), 'chem-plant')).toBe(true);
+    const classic = createWorld('progression');
+    const researched = { ...classic, research: { ...classic.research, completed: ['metallurgy-lab' as const] } };
+    expect(machineUnlocked(researched, 'alloy-furnace')).toBe(true);
+    expect(orderableItems(researched.progress, researched.research).has('coal')).toBe(true);
+    expect(orderableItems(classic.progress, classic.research).has('coal')).toBe(false);
   });
 });

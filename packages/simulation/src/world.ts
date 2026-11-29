@@ -1,6 +1,6 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  BUYBACK_PERCENT, CONTRACTS, DEPOSIT_MACHINES, PIPES, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  BUYBACK_PERCENT, CONTRACTS, DEPOSIT_MACHINES, PIPES, isRecipeMachine, recipesOf, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ProjectId,
@@ -88,6 +88,8 @@ export interface Machine extends Placement {
   /** Production machines and extractors: clock speed in percent (absent: 100) and cadence modules installed. */
   readonly clock?: number;
   readonly modules?: number;
+  /** Recipe machines: the recipe chosen (v0.31.0); absent means the first one. */
+  readonly recipeId?: string;
   /** Component machines and refiners: runs its unlocked alternative recipe. */
   readonly alternate?: true;
   /** Production machines upgraded after research or licences run their batches faster. Absent means Mk1. */
@@ -256,6 +258,7 @@ export type Command =
   | { readonly kind: 'set-clock'; readonly id: number; readonly clock: number }
   | { readonly kind: 'set-modules'; readonly id: number; readonly modules: number }
   | { readonly kind: 'set-recipe'; readonly id: number; readonly alternate: boolean }
+  | { readonly kind: 'choose-recipe'; readonly id: number; readonly recipe: string }
   /** Takes units out of a machine's input buffer: to a dock or storage of the site with room, or sold back. */
   | { readonly kind: 'take-out'; readonly id: number; readonly item: ItemType; readonly count: number; readonly mode: 'recover' | 'sell' }
   | { readonly kind: 'choose-alternate'; readonly machine: ComponentMachine }
@@ -275,7 +278,7 @@ export type Command =
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
   'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'lay-pipe', 'remove-pipe', 'repair', 'set-restock', 'set-output-filter', 'configure', 'set-priority', 'set-rules',
-  'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'take-out', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
+  'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'choose-recipe', 'take-out', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
 
@@ -786,7 +789,7 @@ export function checkPurchase(world: World, id: number, lines: readonly Purchase
   if (!dock) return 'missing-machine';
   if (dock.type !== 'receiving') return 'not-a-dock';
   if (lines.length === 0) return 'empty-order';
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   let lots = 0;
   for (const line of lines) {
     if (!Number.isSafeInteger(line.lots) || line.lots < 1 || line.lots > PURCHASE.maxLots ||
@@ -1121,7 +1124,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
     const power = designPower(parsed.data);
     if (power.required > power.available) return { ok: false, reason: 'design-power' };
     const requirements = designParts(parsed.data);
-    const orderable = orderableItems(world.progress);
+    const orderable = orderableItems(world.progress, world.research);
     if (ITEM_TYPES.some(item => requirements[item] && !orderable.has(item))) return { ok: false, reason: 'locked' };
     if (world.sales.active?.terms.model === 'custom' || world.machines.some(machine => {
       const contents = contentsOf(world, machine.id);
@@ -1499,6 +1502,19 @@ export function applyCommand(world: World, command: Command): CommandResult {
     return { ok: true, machine: configured, world: { ...replaceMachine(world, configured), capitalCents: world.capitalCents - price } };
   }
 
+  if (command.kind === 'choose-recipe') {
+    if (!isRecipeMachine(machine.type) || !(command.recipe in recipesOf(machine.type))) return { ok: false, reason: 'not-a-producer' };
+    const first = Object.keys(recipesOf(machine.type))[0];
+    if ((machine.recipeId ?? first) === command.recipe) return { ok: true, world, machine };
+    // Like a model switch: no batch running, and a stock the new recipe can take.
+    if (world.production[machine.id]) return { ok: false, reason: 'production-busy' };
+    const recipe = recipesOf(machine.type)[command.recipe]!;
+    if (!fitsInputStock(recipe, world.stocks[machine.id] ?? {}, machine.level)) return { ok: false, reason: 'incompatible-inputs' };
+    const configured: Machine = { ...machine, recipeId: command.recipe };
+    if (command.recipe === first) delete (configured as { recipeId?: string }).recipeId;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
+  }
+
   if (command.kind === 'set-recipe') {
     if (!isComponentMachine(machine.type)) return { ok: false, reason: 'not-a-producer' };
     if (command.alternate && !alternateUnlocked(world.progress, world.research, machine.type)) return { ok: false, reason: 'recipe-locked' };
@@ -1558,7 +1574,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
 
   if (command.kind === 'set-restock') {
     if (machine.type !== 'receiving') return { ok: false, reason: 'not-a-dock' };
-    const orderable = orderableItems(world.progress);
+    const orderable = orderableItems(world.progress, world.research);
     const lots = command.lots ?? machine.restockLots ?? 1;
     if (command.items.length > RECEIVING_LEVELS[machine.level ?? 1].restockItems || new Set(command.items).size !== command.items.length ||
       command.items.some(item => !orderable.has(item)) || !Number.isInteger(lots) || lots < 1 || lots > RESTOCK_MAX_LOTS) {

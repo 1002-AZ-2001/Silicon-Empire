@@ -64,6 +64,8 @@ export const MACHINE_TYPES = [
   'smart-splitter',
   'water-pump', 'oil-pump', 'pressurizer', 'well-extractor', 'fluid-tank',
   'biomass-burner', 'coal-generator', 'fuel-generator', 'geothermal', 'nuclear-plant', 'fusion-reactor',
+  'smelter', 'alloy-furnace', 'press', 'assembly-station', 'fab-line', 'chem-plant', 'mixer', 'canner',
+  'ion-implanter', 'quantum-fab', 'recycler',
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
@@ -246,6 +248,33 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
     ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
   },
   'fusion-reactor': { width: 4, height: 4, costCents: 30_000_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }] },
+  /** Recipe machines (v0.31.0): the recipe is chosen in the inspector; fluids come and go by pipe. */
+  smelter: { width: 2, height: 2, costCents: 350_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }] },
+  'alloy-furnace': {
+    width: 3, height: 2, costCents: 700_000, capacity: 0,
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 2 }, { kind: 'output', side: 0, offset: 1 }],
+  },
+  press: { width: 2, height: 2, costCents: 300_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }] },
+  'assembly-station': {
+    width: 3, height: 2, costCents: 800_000, capacity: 0,
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 2 }, { kind: 'output', side: 0, offset: 1 }],
+  },
+  'fab-line': {
+    width: 4, height: 3, costCents: 3_000_000, capacity: 0,
+    ports: [
+      { kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'input', side: 2, offset: 2 }, { kind: 'input', side: 2, offset: 3 },
+      { kind: 'output', side: 0, offset: 1 },
+    ],
+  },
+  'chem-plant': { width: 3, height: 3, costCents: 1_800_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }] },
+  mixer: { width: 2, height: 2, costCents: 900_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }] },
+  canner: { width: 2, height: 2, costCents: 400_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }] },
+  'ion-implanter': { width: 3, height: 3, costCents: 6_000_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }] },
+  'quantum-fab': {
+    width: 4, height: 4, costCents: 12_000_000, capacity: 0,
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 3 }, { kind: 'output', side: 0, offset: 1 }],
+  },
+  recycler: { width: 2, height: 2, costCents: 1_000_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }] },
   packager: {
     width: 2,
     height: 1,

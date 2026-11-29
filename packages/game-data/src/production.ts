@@ -189,6 +189,70 @@ export const ALTERNATE_RECIPES = {
 /** Alternatives every company has from the start; prototypes unlock the others. */
 export const FREE_ALTERNATES = ['capacitor-press', 'pcb-etcher'] as const satisfies readonly ComponentMachine[];
 
+/**
+ * Recipe machines (v0.31.0): each offers several recipes, chosen per machine; the first is the default.
+ * Fluids in a recipe arrive and leave by pipe. Names, quantities and times are Silicon Empire's own.
+ */
+export const RECIPE_MACHINES = {
+  smelter: {
+    'copper-ingot': { inputs: { 'copper-ore': 1 }, output: 'copper-ingot', ticks: 80 },
+    'iron-ingot': { inputs: { 'iron-ore': 1 }, output: 'iron-ingot', ticks: 80 },
+    'raw-silicon': { inputs: { 'quartz-sand': 2 }, output: 'raw-silicon', ticks: 120 },
+  },
+  'alloy-furnace': {
+    steel: { inputs: { 'iron-ingot': 2, coal: 1 }, output: 'steel', ticks: 160 },
+  },
+  press: {
+    'copper-wire': { inputs: { 'copper-ingot': 1 }, output: 'copper-wire', ticks: 60 },
+    'copper-foil': { inputs: { 'copper-ingot': 1 }, output: 'copper-foil', ticks: 60 },
+    'steel-sheet': { inputs: { steel: 1 }, output: 'steel-sheet', ticks: 100 },
+    'plastic-housing': { inputs: { 'plastic-pellets': 2 }, output: 'plastic-housing', ticks: 120 },
+  },
+  'assembly-station': {
+    'case-standard': { inputs: { 'steel-sheet': 2, 'plastic-housing': 1 }, output: 'case-standard', ticks: 300 },
+    'psu-650': { inputs: { 'copper-wire': 3, transformer: 1 }, output: 'psu-650', ticks: 400 },
+  },
+  'fab-line': {
+    'server-module': { inputs: { 'circuit-board': 1, 'chip-cpu': 2, 'steel-sheet': 2, 'solder-paste': 1 }, output: 'server-module', ticks: 900 },
+    'fusion-core': { inputs: { 'quantum-chip': 2, 'steel-sheet': 4, 'doped-wafer': 2, 'copper-wire': 8 }, output: 'fusion-core', ticks: 2_400 },
+  },
+  'chem-plant': {
+    'plastic-pellets': { inputs: { 'crude-oil': 3 }, output: 'plastic-pellets', ticks: 120 },
+    fuel: { inputs: { 'crude-oil': 2 }, output: 'fuel', ticks: 80 },
+    'silicon-wafer': { inputs: { 'raw-silicon': 2, nitrogen: 1 }, output: 'silicon-wafer', ticks: 200 },
+  },
+  mixer: {
+    'solder-paste': { inputs: { 'copper-ingot': 1, 'plastic-pellets': 1, water: 2 }, output: 'solder-paste', ticks: 160 },
+  },
+  canner: {
+    'water-canister': { inputs: { 'empty-canister': 1, water: 1 }, output: 'water-canister', ticks: 40 },
+    'fuel-canister': { inputs: { 'empty-canister': 1, fuel: 1 }, output: 'fuel-canister', ticks: 40 },
+    water: { inputs: { 'water-canister': 1 }, output: 'water', ticks: 40 },
+    fuel: { inputs: { 'fuel-canister': 1 }, output: 'fuel', ticks: 40 },
+  },
+  'ion-implanter': {
+    'doped-wafer': { inputs: { 'silicon-wafer': 1, nitrogen: 2 }, output: 'doped-wafer', ticks: 300 },
+  },
+  'quantum-fab': {
+    'quantum-chip': { inputs: { 'doped-wafer': 2, 'chip-cpu': 1, nitrogen: 4 }, output: 'quantum-chip', ticks: 1_200 },
+  },
+  recycler: {
+    'copper-ingot': { inputs: { 'pc-professional-rejected': 1 }, output: 'copper-ingot', ticks: 200 },
+    'fuel-rod': { inputs: { 'nuclear-waste': 3 }, output: 'fuel-rod', ticks: 2_400 },
+  },
+} as const satisfies Partial<Record<MachineType, Readonly<Record<string, Recipe>>>>;
+
+export type RecipeMachine = keyof typeof RECIPE_MACHINES;
+
+export function isRecipeMachine(type: MachineType): type is RecipeMachine {
+  return type in RECIPE_MACHINES;
+}
+
+/** Recipes a recipe machine offers, by key; the first one is its default. */
+export function recipesOf(type: RecipeMachine): Readonly<Record<string, Recipe>> {
+  return RECIPE_MACHINES[type];
+}
+
 /** Refiners: their alternatives are the only ones to unlock outside a career. */
 export const REFINERS = ['copper-mill', 'kiln', 'ferrite-furnace'] as const satisfies readonly ComponentMachine[];
 
@@ -206,7 +270,7 @@ export const CLOCK = {
 
 /** Machines with a clock: production lines, component machines, refiners and extractors. */
 export function isClockable(type: MachineType): boolean {
-  return type === 'extractor' || type in RECIPES || isComponentMachine(type);
+  return type === 'extractor' || type in RECIPES || isComponentMachine(type) || isRecipeMachine(type) || type in FLUID_EXTRACTION;
 }
 
 /** Quick settings offered beside the slider; above 100 % they need cadence modules. */
@@ -254,8 +318,13 @@ export function withHouseChips(
  */
 export function recipeOf(
   type: MachineType, model: ProductModel = 'office', design?: PublishedDesign | null, era: EraId = 'modern',
-  chips: readonly HouseChip[] = [], ore?: OreType, alternate = false,
+  chips: readonly HouseChip[] = [], ore?: OreType, alternate = false, recipeId?: string,
 ): Recipe | undefined {
+  // A recipe machine runs its chosen recipe, or its first one.
+  if (isRecipeMachine(type)) {
+    const recipes: Readonly<Record<string, Recipe>> = RECIPE_MACHINES[type];
+    return recipeId === undefined ? Object.values(recipes)[0] : recipes[recipeId];
+  }
   // An extractor digs the ore of the deposit it stands on, without inputs.
   if (type === 'extractor') return ore ? { inputs: {}, output: ore, ticks: EXTRACTION.ticks } : undefined;
   if (type in FLUID_EXTRACTION) {

@@ -1,7 +1,7 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PURCHASE, outputCapacity, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  CLOCK, DEPOSIT_MACHINES, PLANT_BUFFERS, POWER_PLANTS, isFluid, PROTOTYPE, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, UPGRADE_LEVELS, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
+  CLOCK, DEPOSIT_MACHINES, PLANT_BUFFERS, isRecipeMachine, recipesOf, POWER_PLANTS, isFluid, PROTOTYPE, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, UPGRADE_LEVELS, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ProjectId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
@@ -297,7 +297,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
       !ownsTile(world, { x: tile % world.columns, y: Math.floor(tile / world.columns) })) return null;
     previousCable = tile;
   }
-  const restockable = orderableItems(world.progress);
+  const restockable = orderableItems(world.progress, world.research);
   for (const machine of world.machines) {
     if (machine.restock === undefined) continue;
     if (machine.type !== 'receiving' || machine.restock.length === 0 || machine.restock.length > RECEIVING_LEVELS[machine.level ?? 1].restockItems ||
@@ -347,6 +347,9 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     if (machine.model && (!machineRecipe(world, machine) || !modelUnlocked(world.progress, machine.model))) {
       return null;
     }
+    // A chosen recipe is one of the machine's, other than its default.
+    if (machine.recipeId !== undefined && (!isRecipeMachine(machine.type) || !(machine.recipeId in recipesOf(machine.type)) ||
+      machine.recipeId === Object.keys(recipesOf(machine.type))[0])) return null;
     // Clock speed within what the installed cadence modules allow; alternative recipes once unlocked.
     if (machine.modules !== undefined && (!isClockable(machine.type) || !Number.isInteger(machine.modules) ||
       machine.modules < 1 || machine.modules > CLOCK.maxModules)) return null;
@@ -378,7 +381,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
   }
   if (pillarTiles.some(index => solidTiles.has(index))) return null;
 
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   const reserved = new Map<string, number>();
   for (const delivery of world.deliveries) {
     const id = String(delivery.dockId);
@@ -517,7 +520,7 @@ export function checkIntegrity(world: World): boolean {
     (active.late !== undefined && (active.late !== true || active.dueTick > world.tick)))) return false;
   if (active?.terms.design && (!world.design || !sameDesign(active.terms.design, world.design))) return false;
   if (completed.some(terms => !validSaleTerms(terms) || !modelUnlocked(world.progress, terms.model))) return false;
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   if (world.design) {
     const power = designPower(world.design.spec);
     const parts = designParts(world.design.spec);

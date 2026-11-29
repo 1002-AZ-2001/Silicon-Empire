@@ -7,6 +7,17 @@ import type { ItemType } from './items';
  * of cables they touch; sources feed that network. Production machines wear out with each batch.
  */
 export const POWER_USE_KW: Readonly<Partial<Record<MachineType, number>>> = {
+  smelter: 12,
+  'alloy-furnace': 25,
+  press: 8,
+  'assembly-station': 15,
+  'fab-line': 55,
+  'chem-plant': 40,
+  mixer: 30,
+  canner: 6,
+  'ion-implanter': 400,
+  'quantum-fab': 600,
+  recycler: 20,
   'water-pump': 10,
   'oil-pump': 30,
   pressurizer: 60,

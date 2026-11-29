@@ -30,6 +30,9 @@ export const ITEM_TYPES = [
   // v0.31.0: coal, and fluids that only travel through pipes.
   'coal', 'water', 'crude-oil', 'fuel', 'nitrogen',
   'wood-pellets', 'fuel-rod', 'nuclear-waste', 'fusion-core',
+  // Materials and parts of the recipe machines (v0.31.0).
+  'copper-ingot', 'iron-ingot', 'raw-silicon', 'steel', 'copper-wire', 'steel-sheet', 'plastic-pellets', 'plastic-housing',
+  'solder-paste', 'empty-canister', 'water-canister', 'fuel-canister', 'doped-wafer', 'quantum-chip', 'server-module',
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
@@ -225,4 +228,19 @@ export const ITEMS = z.record(z.enum(ITEM_TYPES), itemDefinition.readonly()).rea
   'fuel-rod': { category: 'raw', manufacturer: 'Atomeris', unitCostCents: 400_000 },
   'nuclear-waste': { category: 'raw', manufacturer: 'Silicon Empire', unitCostCents: null },
   'fusion-core': { category: 'component', manufacturer: 'Silicon Empire', unitCostCents: null },
+  'copper-ingot': { category: 'raw', manufacturer: 'Cuprion', unitCostCents: 1_500 },
+  'iron-ingot': { category: 'raw', manufacturer: 'Ferrolux', unitCostCents: 1_200 },
+  'raw-silicon': { category: 'raw', manufacturer: 'Silexa', unitCostCents: 2_000 },
+  steel: { category: 'raw', manufacturer: 'Ferrolux', unitCostCents: 3_000 },
+  'copper-wire': { category: 'raw', manufacturer: 'Cuprion', unitCostCents: 800 },
+  'steel-sheet': { category: 'raw', manufacturer: 'Ferrolux', unitCostCents: 4_000 },
+  'plastic-pellets': { category: 'raw', manufacturer: 'Polyma', unitCostCents: 1_000 },
+  'plastic-housing': { category: 'component', manufacturer: 'Silicon Empire', unitCostCents: null },
+  'solder-paste': { category: 'raw', manufacturer: 'Polyma', unitCostCents: 2_500 },
+  'empty-canister': { category: 'packaging', manufacturer: 'Polyma', unitCostCents: 100 },
+  'water-canister': { category: 'packaging', manufacturer: 'Polyma', unitCostCents: 300 },
+  'fuel-canister': { category: 'packaging', manufacturer: 'Polyma', unitCostCents: 2_000 },
+  'doped-wafer': { category: 'component', manufacturer: 'Silicon Empire', unitCostCents: null },
+  'quantum-chip': { category: 'component', manufacturer: 'Silicon Empire', unitCostCents: null },
+  'server-module': { category: 'product', manufacturer: 'Silicon Empire', unitCostCents: null },
 } satisfies Record<ItemType, z.input<typeof itemDefinition>>);

@@ -116,7 +116,8 @@ export function finishAnalysis(progress: Progress, research: ResearchState, id: 
 export function researchMachines(progress: Progress, research: ResearchState): MachineType[] {
   return RESEARCH_IDS.flatMap(id => {
     const { effect } = RESEARCH[id];
-    return effect.kind === 'machine' && researched(progress, research, id) ? [effect.machine] : [];
+    if (!researched(progress, research, id)) return [];
+    return effect.kind === 'machine' ? [effect.machine] : effect.kind === 'branch' ? [...effect.unlocks.machines] : [];
   });
 }
 
