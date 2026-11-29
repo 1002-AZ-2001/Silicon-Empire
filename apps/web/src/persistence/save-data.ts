@@ -1,15 +1,15 @@
 import {
-  CLOCK, COMPONENT_MACHINES, PROTOTYPE, RESTOCK_MAX_LOTS, SMART_ITEMS_PER_OUTPUT, SMART_MODES, maxClock, BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
+  CLOCK, CONTRACTS, COMPONENT_MACHINES, PROTOTYPE, RESTOCK_MAX_LOTS, SMART_ITEMS_PER_OUTPUT, SMART_MODES, maxClock, BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
   publishedDesignSchema,
 } from '@silicon-empire/game-data';
 import {
-  DEFAULT_COMPANY, MERGER_INPUTS, ROTATIONS, createCompetition, ROUTER_SIDES, candidatesFor, checkIntegrity, createStaff, withRequiredStaff,
+  DEFAULT_COMPANY, MERGER_INPUTS, NO_CONTRACTS, refreshContracts, ROTATIONS, createCompetition, ROUTER_SIDES, candidatesFor, checkIntegrity, createStaff, withRequiredStaff,
 } from '@silicon-empire/simulation';
 import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 import type { ComponentMachine } from '@silicon-empire/game-data';
 
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 31;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -359,7 +359,7 @@ function migrateV9(value: unknown): unknown {
   if (!v9.success) return null;
   const { staff } = withRequiredStaff({
     ...v9.data.world, staff: createStaff(v9.data.world.tick), floors: {}, parcels: [...LAND.initialParcels],
-    utilities: { enabled: false, cut: false, nextBill: 1, spentCents: 0 }, cables: [], wear: {}, company: DEFAULT_COMPANY, sites: [],
+    utilities: { enabled: false, cut: false, nextBill: 1, spentCents: 0 }, cables: [], wear: {}, company: DEFAULT_COMPANY, sites: [], contracts: NO_CONTRACTS,
     transfers: { list: [], nextId: 1, spentCents: 0 },
     energy: { charges: {}, overloadTicks: 0, trippedUntil: 0 },
     research: { ...v9.data.world.research, alternates: [], offer: [] },
@@ -1099,7 +1099,7 @@ const machinesV30 = z.array(worldV29.machines.element.extend({
 
 /** Version 30 (v0.30.0): receiving docks Mk4 and Mk5, restocked lots and reserved outputs. */
 const saveV30 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(30),
   ...header,
   world: z.strictObject({
     ...worldV29,
@@ -1111,10 +1111,57 @@ const saveV30 = z.strictObject({
 /** Docks keep one lot of each restocked item and no reserved output, as before v0.30.0. */
 function migrateV29(value: unknown): z.input<typeof saveV30> | null {
   const v29 = saveV29.safeParse(value);
-  return v29.success ? { ...v29.data, version: SAVE_VERSION } : null;
+  return v29.success ? { ...v29.data, version: 30 } : null;
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26, migrateV27, migrateV28, migrateV29];
+const worldV30 = saveV30.shape.world.shape;
+const machinesV31 = z.array(worldV30.machines.element.extend({
+  recipeId: z.string().min(1).max(40).optional(),
+  contract: z.union([count, z.literal('mission')]).optional(),
+})).max(WORKSHOP.columns * WORKSHOP.rows);
+const tiles = z.array(z.int().nonnegative().max(WORKSHOP.columns * WORKSHOP.rows - 1)).max(WORKSHOP.columns * WORKSHOP.rows);
+const burners = z.record(machineId, z.int().nonnegative().max(Number.MAX_SAFE_INTEGER));
+const units = z.int().positive().max(1_000_000);
+const reward = z.int().positive().max(Number.MAX_SAFE_INTEGER);
+const contracts = z.strictObject({
+  offers: z.array(z.strictObject({ id: count, item: z.enum(ITEM_TYPES), units, rewardCents: reward, months: z.int().positive().max(12) })).max(CONTRACTS.offers),
+  active: z.array(z.strictObject({
+    id: count, item: z.enum(ITEM_TYPES), units, delivered: z.int().nonnegative().max(1_000_000), rewardCents: reward, dueTick: z.int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  })).max(CONTRACTS.maxActive),
+  nextId: count,
+  refreshTick: z.int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  mission: z.int().nonnegative().max(1_000),
+  missionDelivered: z.int().nonnegative().max(1_000_000),
+  paidCents: z.int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  penaltyCents: z.int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  delivered: inventory,
+});
+
+/** Version 31 (v0.31.0): contracts and missions, pipes, power plants and recipe machines. */
+const saveV31 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV30,
+    machines: machinesV31,
+    pipes: tiles.optional(),
+    burners: burners.optional(),
+    contracts,
+    sites: z.array(worldV30.sites.element.extend({ machines: machinesV31, pipes: tiles.optional(), burners: burners.optional() })).max(REGION_IDS.length),
+  }),
+});
+
+/** Older workshops get the first contracts board, as a new game does, and no pipe nor plant. */
+function migrateV30(value: unknown): z.input<typeof saveV31> | null {
+  const v30 = saveV30.safeParse(value);
+  if (!v30.success) return null;
+  const world = v30.data.world as unknown as World;
+  const board = refreshContracts({ ...world, contracts: NO_CONTRACTS }, NO_CONTRACTS, world.tick);
+  const contracts = { ...board, offers: [...board.offers], active: [...board.active], delivered: { ...board.delivered } };
+  return { ...v30.data, version: SAVE_VERSION, world: { ...v30.data.world, contracts } };
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26, migrateV27, migrateV28, migrateV29, migrateV30];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -1127,7 +1174,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV30.safeParse(current);
+  const decoded = saveV31.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

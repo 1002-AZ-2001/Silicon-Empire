@@ -1,6 +1,6 @@
 import { CONTRACTS, MISSIONS } from '@silicon-empire/game-data';
 import { describe, expect, it } from 'vitest';
-import { applyCommand, checkIntegrity, contractOffers, createWorld, step } from '../src';
+import { applyCommand, checkIntegrity, contractOffers, createWorld, orderableItems, step } from '../src';
 import type { Command, World } from '../src';
 
 function run(world: World, command: Command): World {
@@ -35,8 +35,13 @@ describe('contrats', () => {
     expect(contractOffers(world, 0, 1)).toEqual(world.contracts.offers);
     expect(contractOffers(world, 3, 10)).toEqual(contractOffers(world, 3, 10));
     expect(world.contracts.offers.every(offer => offer.rewardCents > 0 && offer.months >= CONTRACTS.minMonths)).toBe(true);
-    // A classic workshop at its start only makes raw materials with its refiners.
-    expect(createWorld('progression').contracts.offers.every(offer => ['copper-foil', 'ceramic-powder', 'ferrite-core'].includes(offer.item))).toBe(true);
+    // Never an item the company could buy and resell.
+    expect(world.contracts.offers).toHaveLength(CONTRACTS.offers);
+    const orderable = orderableItems(world.progress, world.research);
+    expect(world.contracts.offers.some(offer => orderable.has(offer.item))).toBe(false);
+    // A classic workshop at its start only makes raw materials with its refiners, none of them on sale yet.
+    const classic = createWorld('progression');
+    expect(classic.contracts.offers.map(offer => offer.item).sort()).toEqual(['ceramic-powder', 'copper-foil', 'ferrite-core']);
   });
 
   it('accepte une offre, la remplit par un quai affecté et paie la prime à l’heure', () => {

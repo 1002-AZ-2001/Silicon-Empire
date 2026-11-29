@@ -523,6 +523,41 @@ test('améliore un quai de réception, réserve une sortie et règle les lots de
   await expect(inspector(page)).toContainText('Articles suivis : 1 / 5');
 });
 
+test('pose des tuyaux, choisit la recette d’une fonderie et accepte un contrat affecté à un quai', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Contrats');
+  await page.getByRole('group', { name: 'Vitesse de simulation' }).getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('tab', { name: 'Fluides' }).click();
+  await page.getByRole('button', { name: /^Tuyau/ }).click();
+  await clickTile(page, 28, 30);
+  await expect(page.getByText('1 tuyau posé pour')).toBeVisible();
+  await page.getByRole('tab', { name: 'Tout' }).click();
+  await page.getByRole('button', { name: /^Fonte/ }).click();
+  await clickTile(page, 30, 30);
+  await page.keyboard.press('i');
+  await clickTile(page, 30, 30);
+  await expect(inspector(page).getByRole('heading', { name: 'Fonderie de minerai' })).toBeVisible();
+  await expect(inspector(page).getByLabel('Modèle de PC')).toHaveCount(0);
+  await inspector(page).getByRole('combobox', { name: 'Recette', exact: true }).selectOption('iron-ingot');
+  await expect(inspector(page)).toContainText('Lingot de fer');
+
+  await page.getByRole('button', { name: 'Contrats', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Contrats' });
+  await expect(panel).toContainText('Mission 1 / 5');
+  await panel.getByRole('button', { name: 'Accepter' }).first().click();
+  await expect(panel.getByRole('button', { name: /^Abandonner/ })).toHaveCount(1);
+  await panel.getByRole('button', { name: 'Fermer' }).click();
+
+  await page.getByRole('button', { name: /^Expédition/ }).click();
+  await clickTile(page, 36, 32);
+  await page.keyboard.press('i');
+  await clickTile(page, 36, 32);
+  const dock = inspector(page).getByLabel('Contrat du quai');
+  await expect(dock.locator('option')).toHaveCount(3);
+  await dock.selectOption({ index: 2 });
+  await expect(dock).not.toHaveValue('');
+});
+
 test('passe de la ville à l’usine par le fil de navigation ou le terrain', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Navigation');

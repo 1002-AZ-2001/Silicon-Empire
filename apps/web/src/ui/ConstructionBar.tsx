@@ -1,10 +1,10 @@
-import { FLOOR_COST_CENTS, MACHINES, MACHINE_TYPES, POWER, isComponentMachine } from '@silicon-empire/game-data';
-import { HOME_ONLY_MACHINES, machineUnlocked } from '@silicon-empire/simulation';
+import { FLOOR_COST_CENTS, MACHINES, MACHINE_TYPES, PIPES, POWER, isComponentMachine } from '@silicon-empire/game-data';
+import { HOME_ONLY_MACHINES, machineUnlocked, pipesUnlocked } from '@silicon-empire/simulation';
 import { useState } from 'react';
 import { useStore } from 'zustand';
 import { FLOOR_ART } from '../art/floors';
-import { CABLE_ART, MACHINE_ART } from '../art/machines';
-import { FLOOR_TOOLS, floorOf, isBuildTool, isCableTool } from '../game/controls';
+import { CABLE_ART, MACHINE_ART, PIPE_ART } from '../art/machines';
+import { FLOOR_TOOLS, floorOf, isBuildTool, isCableTool, isPipeTool, lays } from '../game/controls';
 import { useI18n } from '../i18n';
 import { Icon } from './shared';
 import type { World } from '@silicon-empire/simulation';
@@ -17,7 +17,7 @@ type ToolEntry =
   | { readonly tool: (typeof MACHINE_TYPES)[number]; readonly key: string | null }
   | { readonly tool: FloorTool | CableTool; readonly key: null };
 
-export const TOOL_CATEGORIES = ['logistics', 'production', 'energy', 'rooms'] as const;
+export const TOOL_CATEGORIES = ['logistics', 'production', 'fluids', 'energy', 'rooms'] as const;
 export type ToolCategory = (typeof TOOL_CATEGORIES)[number];
 
 /** Category of each building, and its order inside the category. */
@@ -29,14 +29,20 @@ const MACHINE_CATEGORIES: Record<ToolCategory, readonly MachineType[]> = {
   production: [
     'extractor', 'copper-mill', 'kiln', 'ferrite-furnace',
     'capacitor-press', 'pcb-etcher', 'coil-winder', 'smt-line', 'ram-fab', 'cpu-fab', 'gpu-fab', 'assembler', 'tester', 'packager', 'lab',
+    'smelter', 'alloy-furnace', 'press', 'assembly-station', 'fab-line', 'chem-plant', 'mixer', 'canner', 'ion-implanter', 'quantum-fab', 'recycler',
     'headquarters',
   ],
-  energy: ['grid-connection', 'generator', 'solar-panel', 'battery', 'ups'],
+  fluids: ['water-pump', 'oil-pump', 'pressurizer', 'well-extractor', 'fluid-tank'],
+  energy: [
+    'grid-connection', 'generator', 'solar-panel', 'battery', 'ups',
+    'biomass-burner', 'coal-generator', 'fuel-generator', 'geothermal', 'nuclear-plant', 'fusion-reactor',
+  ],
   rooms: ['wall', 'door', 'sofa', 'coffee', 'desk', 'workstation', 'air-filter', 'plant'],
 };
 
 export function categoryOf(tool: Tool): ToolCategory | null {
   if (floorOf(tool)) return 'rooms';
+  if (isPipeTool(tool)) return 'fluids';
   if (isCableTool(tool)) return 'energy';
   return TOOL_CATEGORIES.find(category => (MACHINE_CATEGORIES[category] as readonly Tool[]).includes(tool)) ?? null;
 }
@@ -50,6 +56,8 @@ export function toolsFor(world: World): ToolEntry[] {
   const extras: Record<ToolCategory, ToolEntry[]> = {
     logistics: [],
     production: [],
+    // Pipes come with the fluid branch.
+    fluids: pipesUnlocked(world) ? (['pipe', 'unpipe'] as const).map(tool => ({ tool, key: null })) : [],
     // Cables come with the power sources.
     energy: machineUnlocked(world, 'grid-connection') || machineUnlocked(world, 'generator')
       ? (['cable', 'uncable'] as const).map(tool => ({ tool, key: null })) : [],
@@ -90,13 +98,15 @@ export function ConstructionBar({ controls, world, onGuide, highlight = null }: 
     if (floor) return t.floors[floor];
     if (item.tool === 'cable') return t.construction.cable;
     if (item.tool === 'uncable') return t.construction.uncable;
+    if (item.tool === 'pipe') return t.fluids31.pipe;
+    if (item.tool === 'unpipe') return t.fluids31.unpipe;
     return item.tool === 'inspect' ? t.construction.inspect
       : item.tool === 'move' ? t.construction.move
       : item.tool === 'demolish' ? t.construction.demolish
         : isBuildTool(item.tool) ? t.machines[item.tool].short : '';
   };
   const art = (item: ToolEntry) => {
-    if (isCableTool(item.tool)) return <img className={item.tool === 'uncable' ? 'cable-remove' : undefined} src={CABLE_ART} alt="" />;
+    if (isCableTool(item.tool)) return <img className={lays(item.tool) ? undefined : 'cable-remove'} src={isPipeTool(item.tool) ? PIPE_ART : CABLE_ART} alt="" />;
     const floor = floorOf(item.tool);
     if (floor) return floor === 'concrete' ? <span className="floor-swatch" /> : <img src={FLOOR_ART[floor]} alt="" />;
     return 'icon' in item ? <Icon name={item.icon} /> : isBuildTool(item.tool) ? <img src={MACHINE_ART[item.tool]} alt="" /> : null;
@@ -147,6 +157,7 @@ export function ConstructionBar({ controls, world, onGuide, highlight = null }: 
               {isBuildTool(item.tool) && <span className="tool-cost">{money(MACHINES[item.tool].costCents)}</span>}
               {floorOf(item.tool) && <span className="tool-cost">{t.construction.perTile(money(FLOOR_COST_CENTS[floorOf(item.tool) ?? 'concrete']))}</span>}
               {item.tool === 'cable' && <span className="tool-cost">{t.construction.perTile(money(POWER.cableCostCents))}</span>}
+              {item.tool === 'pipe' && <span className="tool-cost">{t.construction.perTile(money(PIPES.costCents))}</span>}
             </span>
             {item.key && <kbd>{item.key}</kbd>}
           </button>

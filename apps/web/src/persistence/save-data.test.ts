@@ -1,5 +1,5 @@
 import { DEFAULT_DESIGN, POWER, PROFESSIONAL_RECIPES, SUPPLIERS, WORKSHOP, recipeOf } from '@silicon-empire/game-data';
-import { applyCommand, createStaff, createWorld, step } from '@silicon-empire/simulation';
+import { NO_CONTRACTS, applyCommand, createStaff, createWorld, refreshContracts, step } from '@silicon-empire/simulation';
 import { describe, expect, it } from 'vitest';
 import { parseBackup } from './backup';
 import { SAVE_VERSION, decodeSave } from './save-data';
@@ -15,9 +15,18 @@ function withoutRoles<T>(saved: T): T {
 }
 
 /** Saves before v27 (v0.27.0) have no alternative recipes nor prototype offers. */
-function withoutAlternates(world: { research?: object }) {
+function withoutAlternates(world: { research?: object; contracts?: unknown }) {
+  // Saves before v31 (v0.31.0) have no contracts board: the migration deals the first one again.
+  delete world.contracts;
   // A copy: the research object may be shared with the world the test compares against.
   if (world.research) world.research = Object.fromEntries(Object.entries(world.research).filter(([key]) => key !== 'alternates' && key !== 'offer'));
+}
+
+/** A copy of a record as an older version wrote it, without the contracts board of v31. */
+function beforeContracts(record: object, version: number) {
+  const copy = { ...JSON.parse(JSON.stringify(record)), version };
+  delete copy.world.contracts;
+  return copy;
 }
 
 /** Saves before v12 (v0.9.1) cover a 64 × 64 map. */
@@ -140,7 +149,7 @@ describe('schéma de sauvegarde', () => {
     const world = runningAssembler('office', true);
     const { sales, design, deliveries } = world;
     const oldWorld: Record<string, unknown> = { ...world };
-    for (const key of ['sales', 'design', 'deliveries', 'research', 'staff', 'floors', 'parcels', 'utilities', 'cables', 'wear', 'company', 'sites', 'transfers', 'energy']) delete oldWorld[key];
+    for (const key of ['sales', 'design', 'deliveries', 'research', 'staff', 'floors', 'parcels', 'utilities', 'cables', 'wear', 'company', 'sites', 'transfers', 'energy', 'contracts']) delete oldWorld[key];
     Object.assign(oldWorld, OLD_MAP);
     const legacy = { ...record, version: 4, world: oldWorld };
     const restored = decodeSave(legacy);
@@ -183,7 +192,7 @@ describe('schéma de sauvegarde', () => {
     const world = runningAssembler('gaming', true);
     const { sales, design, deliveries } = world;
     const oldWorld: Record<string, unknown> = { ...world };
-    for (const key of ['sales', 'design', 'deliveries', 'research', 'staff', 'floors', 'parcels', 'utilities', 'cables', 'wear', 'company', 'sites', 'transfers', 'energy']) delete oldWorld[key];
+    for (const key of ['sales', 'design', 'deliveries', 'research', 'staff', 'floors', 'parcels', 'utilities', 'cables', 'wear', 'company', 'sites', 'transfers', 'energy', 'contracts']) delete oldWorld[key];
     Object.assign(oldWorld, OLD_MAP);
     const restored = decodeSave({ ...record, version: 5, world: oldWorld });
     expect(restored).toEqual({ ...record, world: asMigrated(world) });
@@ -559,7 +568,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.energy;
     withoutAlternates(plain.world);
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(30);
+    expect(SAVE_VERSION).toBe(31);
   });
 });
 
@@ -711,7 +720,8 @@ describe('marketing dans la sauvegarde', () => {
     delete v22.world.energy;
     withoutAlternates(v22.world);
     for (const key of ['reputation', 'campaigns', 'events', 'marketingSpentCents', 'rejectsSeen']) delete v22.world.progress.career.competition[key];
-    expect(decodeSave(v22)).toEqual({ ...record, world: funded });
+    // The migration deals the first board for the licences held now.
+    expect(decodeSave(v22)).toEqual({ ...record, world: { ...funded, contracts: refreshContracts(funded, NO_CONTRACTS, funded.tick) } });
   });
 });
 
@@ -800,7 +810,7 @@ describe('répartiteur intelligent et revente dans la sauvegarde', () => {
     const oversold = JSON.parse(JSON.stringify(saved));
     oversold.world.ledger.refunded = { 'quartz-sand': 5 };
     expect(decodeSave(oversold)).toBeNull();
-    expect(decodeSave({ ...JSON.parse(JSON.stringify(record)), version: 28 })).toEqual(record);
+    expect(decodeSave(beforeContracts(record, 28))).toEqual(record);
   });
 });
 
@@ -815,6 +825,33 @@ describe('quais de réception v0.30.0 dans la sauvegarde', () => {
     const forged = JSON.parse(JSON.stringify(saved));
     forged.world.machines[0].outputFilters = ['carton', null, null];
     expect(decodeSave(forged)).toBeNull();
-    expect(decodeSave({ ...JSON.parse(JSON.stringify(record)), version: 29 })).toEqual(record);
+    expect(decodeSave(beforeContracts(record, 29))).toEqual(record);
+  });
+});
+
+describe('contrats, tuyaux et centrales v0.31.0 dans la sauvegarde', () => {
+  it('garde contrats, recettes, tuyaux et combustion, rejette un contrat forgé et relit une sauvegarde v30', () => {
+    let world = createWorld('sandbox');
+    const offer = world.contracts.offers[0];
+    if (!offer) throw new Error('offre absente');
+    world = run(world, { kind: 'accept-contract', offer: offer.id });
+    world = run(world, { kind: 'build', type: 'shipping', x: 10, y: 10, rotation: 0 });
+    world = run(world, { kind: 'assign-contract', id: 1, contract: offer.id });
+    world = run(world, { kind: 'build', type: 'smelter', x: 20, y: 20, rotation: 0 });
+    world = run(world, { kind: 'choose-recipe', id: 2, recipe: 'iron-ingot' });
+    world = run(world, { kind: 'lay-pipe', tiles: [{ x: 30, y: 30 }, { x: 31, y: 30 }] });
+    world = run(world, { kind: 'build', type: 'biomass-burner', x: 30, y: 30, rotation: 0 });
+    // Plants burn only with utilities, as in every workshop since v0.11.0.
+    world = { ...world, utilities: { ...world.utilities, enabled: true }, burners: { 3: 100 } };
+    const saved: SaveRecord = { ...record, world };
+    expect(decodeSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    const forged = JSON.parse(JSON.stringify(saved));
+    forged.world.contracts.active[0].delivered = forged.world.contracts.active[0].units + 1;
+    expect(decodeSave(forged)).toBeNull();
+    const unknown = JSON.parse(JSON.stringify(saved));
+    unknown.world.machines[1].recipeId = 'gold-ingot';
+    expect(decodeSave(unknown)).toBeNull();
+    // A v30 workshop gets the board of its month, as a new game would.
+    expect(decodeSave(beforeContracts(record, 30))).toEqual(record);
   });
 });

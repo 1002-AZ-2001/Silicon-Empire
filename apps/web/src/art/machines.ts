@@ -41,6 +41,28 @@ import extractor from './extractor.png';
 import copperMill from './copper-mill.png';
 import kiln from './kiln.png';
 import ferriteFurnace from './ferrite-furnace.png';
+import waterPumpArt from './water-pump.png';
+import oilPumpArt from './oil-pump.png';
+import pressurizerArt from './pressurizer.png';
+import wellExtractorArt from './well-extractor.png';
+import fluidTankArt from './fluid-tank.png';
+import biomassBurnerArt from './biomass-burner.png';
+import coalGeneratorArt from './coal-generator.png';
+import fuelGeneratorArt from './fuel-generator.png';
+import geothermalArt from './geothermal.png';
+import nuclearPlantArt from './nuclear-plant.png';
+import fusionReactorArt from './fusion-reactor.png';
+import smelterArt from './smelter.png';
+import alloyFurnaceArt from './alloy-furnace.png';
+import pressArt from './press.png';
+import assemblyStationArt from './assembly-station.png';
+import fabLineArt from './fab-line.png';
+import chemPlantArt from './chem-plant.png';
+import mixerArt from './mixer.png';
+import cannerArt from './canner.png';
+import ionImplanterArt from './ion-implanter.png';
+import quantumFabArt from './quantum-fab.png';
+import recyclerArt from './recycler.png';
 import type { ConveyorType, MachineType } from '@silicon-empire/game-data';
 
 export const MACHINE_ART: Record<MachineType, string> = {
@@ -52,8 +74,31 @@ export const MACHINE_ART: Record<MachineType, string> = {
   'ram-fab': ramFab, 'cpu-fab': cpuFab, 'gpu-fab': gpuFab, 'tunnel-entrance': tunnelEntrance, 'tunnel-exit': tunnelExit,
   'ramp-up': rampUp, 'ramp-down': rampDown, 'solar-panel': solarPanel, battery, ups,
   extractor, 'copper-mill': copperMill, kiln, 'ferrite-furnace': ferriteFurnace, 'smart-splitter': smartSplitter,
+  'water-pump': waterPumpArt,
+  'oil-pump': oilPumpArt,
+  'pressurizer': pressurizerArt,
+  'well-extractor': wellExtractorArt,
+  'fluid-tank': fluidTankArt,
+  'biomass-burner': biomassBurnerArt,
+  'coal-generator': coalGeneratorArt,
+  'fuel-generator': fuelGeneratorArt,
+  'geothermal': geothermalArt,
+  'nuclear-plant': nuclearPlantArt,
+  'fusion-reactor': fusionReactorArt,
+  'smelter': smelterArt,
+  'alloy-furnace': alloyFurnaceArt,
+  'press': pressArt,
+  'assembly-station': assemblyStationArt,
+  'fab-line': fabLineArt,
+  'chem-plant': chemPlantArt,
+  'mixer': mixerArt,
+  'canner': cannerArt,
+  'ion-implanter': ionImplanterArt,
+  'quantum-fab': quantumFabArt,
+  'recycler': recyclerArt,
 };
 export { default as CABLE_ART } from './cable.png';
+export { default as PIPE_ART } from './pipe.png';
 import conveyorBelt from './conveyor-belt.png';
 import conveyorTurnBelt from './conveyor-turn-belt.png';
 import conveyorFastBelt from './conveyor-fast-belt.png';

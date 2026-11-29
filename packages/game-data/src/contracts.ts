@@ -27,6 +27,15 @@ export const CONTRACT_ITEMS: Readonly<Partial<Record<ItemType, ContractItem>>> =
   'copper-foil': { unitCents: 2_400, minUnits: 40, maxUnits: 150 },
   'ceramic-powder': { unitCents: 3_000, minUnits: 40, maxUnits: 150 },
   'ferrite-core': { unitCents: 3_600, minUnits: 40, maxUnits: 150 },
+  // v0.31.0: products of the metallurgy, chemistry and frontier branches.
+  steel: { unitCents: 3_600, minUnits: 40, maxUnits: 150 },
+  'copper-wire': { unitCents: 1_000, minUnits: 60, maxUnits: 200 },
+  'steel-sheet': { unitCents: 4_800, minUnits: 30, maxUnits: 120 },
+  'plastic-housing': { unitCents: 2_600, minUnits: 30, maxUnits: 120 },
+  'fuel-canister': { unitCents: 2_400, minUnits: 30, maxUnits: 100 },
+  'doped-wafer': { unitCents: 9_000, minUnits: 20, maxUnits: 80 },
+  'quantum-chip': { unitCents: 60_000, minUnits: 5, maxUnits: 20 },
+  'server-module': { unitCents: 220_000, minUnits: 3, maxUnits: 10 },
 };
 
 export const CONTRACTS = {
@@ -78,5 +87,5 @@ export const MISSIONS: Readonly<Record<'career' | 'classic', readonly Mission[]>
 /** Highest reward an offer for `units` of `item` can carry. */
 export function maxContractReward(item: ItemType, units: number): number {
   const entry = CONTRACT_ITEMS[item];
-  return entry ? Math.ceil(entry.unitCents * units * CONTRACTS.maxPremium / 100) : 0;
+  return entry ? Math.ceil(entry.unitCents * units * CONTRACTS.maxPremium / 10_000) * 100 : 0;
 }

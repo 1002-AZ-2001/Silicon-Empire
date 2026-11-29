@@ -729,6 +729,10 @@ kbd {
 
 .stock-list img { width: 16px; height: 16px; image-rendering: pixelated; }
 .stock-list strong { font: 500 .76rem var(--mono); }
+.contract-list li { grid-template-columns: 18px 1fr auto auto; padding: 6px 8px; }
+.contract-list li span { display: grid; gap: 2px; }
+.contract-list li small { color: var(--muted, #9aa59f); font-size: .72rem; }
+.contract-list .button { white-space: nowrap; }
 .marketing-section { margin-top: 1.4rem; }
 .marketing-section .stock-list li { grid-template-columns: minmax(0, 1fr) auto; }
 
