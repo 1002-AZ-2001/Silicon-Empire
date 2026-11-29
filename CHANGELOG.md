@@ -1,5 +1,11 @@
 # Changelog
 
+## Refonte tycoon (branche `refonte/tycoon-pc`, non publiée)
+
+- Nouveau point de départ : un tycoon de marque informatique. Concevoir un PC pour la bureautique ou le gaming, fixer son prix et sa série, le lancer, lire le rapport de ventes et réviser le modèle.
+- Logique séparée dans `packages/tycoon` (coûts, demande, ventes jour par jour, rapport chiffré), déterministe et testée ; sauvegarde locale v1 enregistrée chaque jour de vente et vérifiée par rejeu.
+- Interface en six langues ; le jeu d’usine n’est plus affiché dans cette branche (son code reste dans le dépôt). Détails et équilibrage : [docs/TYCOON.md](docs/TYCOON.md).
+
 ## 0.32.1 — Nouvelle interface claire, infobulles, calques, mini-carte et menu en 3D
 
 - **Thème clair et coloré** : panneaux blancs aux coins arrondis et ombres douces, onglets de construction colorés par catégorie (logistique bleu, production orange, fluides turquoise, énergie jaune, aménagement violet), boutons de panneaux en pastilles, ciel et sol clairs dans la vue 3D.

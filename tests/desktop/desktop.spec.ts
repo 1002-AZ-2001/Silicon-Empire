@@ -17,7 +17,7 @@ async function launch(): Promise<ElectronApplication> {
 
 test.afterAll(() => rmSync(profile, { recursive: true, force: true }));
 
-test('lance le jeu installé, affiche la version et conserve une sauvegarde entre deux lancements', async () => {
+test('lance le jeu installé, affiche la version et conserve la partie du prototype entre deux lancements', async () => {
   const first = await launch();
   const page = await first.firstWindow();
   const errors: string[] = [];
@@ -27,19 +27,21 @@ test('lance le jeu installé, affiche la version et conserve une sauvegarde entr
   expect(await page.evaluate(() => typeof window.siliconDesktop?.checkForUpdates)).toBe('function');
   expect(await page.evaluate(() => 'require' in window || 'process' in window)).toBe(false);
 
-  await page.getByLabel('Nom de l’atelier').fill('Atelier de bureau');
-  await page.getByRole('radio', { name: /^Classique/ }).check();
+  // The tycoon prototype: a new game opens the design of a first PC; the game is saved on the spot.
   await page.getByRole('button', { name: 'Nouvelle partie' }).click();
-  await page.getByRole('dialog', { name: 'Choisissez votre terrain' }).getByRole('button', { name: /^Acheter ce terrain/ }).click();
-  await expect(page.getByRole('region', { name: 'Grille interactive de l’atelier' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nouveau PC' })).toBeVisible();
+  await page.getByLabel('Nom du modèle').fill('Bureau 1');
+  await page.getByRole('button', { name: 'Lancer la série' }).click();
+  await expect(page.getByRole('article', { name: 'Vente en cours' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name: 'Enregistrer et quitter' }).click();
-  await expect(page.getByRole('button', { name: 'Reprendre Atelier de bureau' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Reprendre la partie/ })).toBeVisible();
   expect(errors).toEqual([]);
   await first.close();
 
   const second = await launch();
   const reopened = await second.firstWindow();
-  await expect(reopened.getByRole('button', { name: 'Reprendre Atelier de bureau' })).toBeVisible();
+  await reopened.getByRole('button', { name: /Reprendre la partie/ }).click();
+  await expect(reopened.getByRole('heading', { name: 'Votre atelier' })).toBeVisible();
+  await expect(reopened.getByText('Bureau 1').first()).toBeVisible();
   await second.close();
 });

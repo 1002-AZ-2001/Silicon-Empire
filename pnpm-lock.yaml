@@ -30,6 +30,9 @@ importers:
       '@silicon-empire/simulation':
         specifier: workspace:*
         version: link:packages/simulation
+      '@silicon-empire/tycoon':
+        specifier: workspace:*
+        version: link:packages/tycoon
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
@@ -89,6 +92,12 @@ importers:
         version: 4.6.7
 
   packages/simulation:
+    dependencies:
+      '@silicon-empire/game-data':
+        specifier: workspace:*
+        version: link:../game-data
+
+  packages/tycoon:
     dependencies:
       '@silicon-empire/game-data':
         specifier: workspace:*
