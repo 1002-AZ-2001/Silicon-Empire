@@ -160,6 +160,7 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
     capacity: 0,
     ports: [
       { kind: 'input', side: 2, offset: 0 },
+      { kind: 'input', side: 2, offset: 1 },
       { kind: 'output', side: 0, offset: 1 },
     ],
   },
@@ -286,19 +287,21 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
   'air-filter': { width: 1, height: 1, costCents: 250_000, capacity: 0, ports: [] },
   'capacitor-press': {
     width: 2, height: 2, costCents: 600_000, capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }],
   },
   'pcb-etcher': {
     width: 2, height: 2, costCents: 800_000, capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }],
   },
   'coil-winder': {
     width: 2, height: 2, costCents: 900_000, capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }],
   },
   'smt-line': {
     width: 3, height: 2, costCents: 2_500_000, capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 2 }, { kind: 'output', side: 0, offset: 1 }],
+    ports: [
+      { kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'input', side: 2, offset: 2 }, { kind: 'output', side: 0, offset: 1 },
+    ],
   },
   'grid-connection': { width: 2, height: 1, costCents: 500_000, capacity: 0, ports: [] },
   generator: { width: 2, height: 2, costCents: 800_000, capacity: 0, ports: [] },
@@ -310,22 +313,22 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
   extractor: { width: 2, height: 2, costCents: 600_000, capacity: 0, ports: [{ kind: 'output', side: 0, offset: 0 }] },
   'copper-mill': {
     width: 2, height: 2, costCents: 400_000, capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }],
   },
   kiln: {
     width: 2, height: 2, costCents: 400_000, capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }],
   },
   'ferrite-furnace': {
     width: 2, height: 2, costCents: 450_000, capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 1 }, { kind: 'output', side: 0, offset: 1 }],
   },
   /** Office computer: equips one office employee when it stands in an office. */
   workstation: { width: 1, height: 1, costCents: 150_000, capacity: 0, ports: [] },
   /** Semiconductor fabs: wafers and substrates in, chips out. */
   'ram-fab': {
     width: 3, height: 2, costCents: 1_500_000, capacity: 0,
-    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'input', side: 2, offset: 2 }, { kind: 'output', side: 0, offset: 1 }],
   },
   'cpu-fab': {
     width: 3, height: 3, costCents: 2_200_000, capacity: 0,

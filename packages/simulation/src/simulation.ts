@@ -1,5 +1,6 @@
 import { TIME } from '@silicon-empire/game-data';
 import { step } from './logistics';
+import { RateMeter } from './rates';
 import { applyCommand } from './world';
 import type { Command, CommandResult, World } from './world';
 
@@ -44,6 +45,8 @@ export class FixedStepClock {
 export class Simulation {
   private readonly listeners = new Set<(cause: ChangeCause) => void>();
   private previous: World;
+  /** Units each machine really finished over the last simulated minute. */
+  readonly rates = new RateMeter();
 
   constructor(private world: World) {
     this.previous = world;
@@ -74,6 +77,7 @@ export class Simulation {
     for (let tick = 0; tick < ticks; tick++) {
       this.previous = this.world;
       this.world = step(this.world);
+      this.rates.record(this.previous, this.world);
     }
     this.listeners.forEach(listener => listener('tick'));
   }

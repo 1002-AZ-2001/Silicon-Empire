@@ -8,25 +8,16 @@ import { useState } from 'react';
 import { ITEM_ART } from '../art/items';
 import { useI18n } from '../i18n';
 import { Dialog, gameTime } from './shared';
+import { CONTINENTS, arcPath, smoothPath } from './map-art';
+import { ViewTrail } from './ViewTrail';
 import type { RegionId, SubsidiaryDestination, SubsidiaryProduct, TransportMode } from '@silicon-empire/game-data';
 import type { AbroadContext, CareerState, Place, Subsidiary, SubsidiarySettings, World } from '@silicon-empire/simulation';
 import type { WorkshopControls } from '../game/controls';
 
-/** Simplified continents, in percent of the map (x from the west, y from the north). */
-const CONTINENTS = [
-  [[6, 12], [20, 8], [34, 12], [32, 22], [26, 34], [22, 42], [16, 40], [10, 28]],
-  [[16, 40], [22, 42], [26, 50], [21, 52]],
-  [[26, 52], [36, 54], [38, 64], [32, 80], [28, 88], [26, 70], [24, 58]],
-  [[44, 18], [54, 14], [60, 20], [58, 30], [50, 34], [44, 30]],
-  [[46, 40], [58, 38], [64, 50], [58, 68], [52, 72], [46, 56]],
-  [[60, 14], [82, 10], [94, 20], [92, 34], [84, 44], [76, 50], [68, 48], [62, 36], [60, 24]],
-  [[66, 44], [72, 44], [69, 54]],
-  [[82, 64], [94, 64], [94, 76], [84, 76]],
-];
 const HEIGHT = 60;
 /** Regions whose name goes under the marker, so that close neighbours stay readable. */
 const LABEL_BELOW: readonly RegionId[] = ['eastern-europe', 'india'];
-const point = ([x, y]: number[]) => `${x},${(y ?? 0) * HEIGHT / 100}`;
+const at = (region: RegionId): readonly [number, number] => [REGIONS[region].map.x, REGIONS[region].map.y * HEIGHT / 100];
 
 type RegionState = 'home' | 'owned' | 'open' | 'closed';
 
@@ -36,33 +27,61 @@ function regionState(career: CareerState, region: RegionId, tick: number): Regio
   return regionOpen(region, career.startYear, tick) ? 'open' : 'closed';
 }
 
-function WorldMap({ career, tick, selected, onSelect }: {
-  career: CareerState; tick: number; selected: RegionId; onSelect: (region: RegionId) => void;
+function WorldMap({ career, tick, selected, onSelect, onHome }: {
+  career: CareerState; tick: number; selected: RegionId; onSelect: (region: RegionId) => void; onHome: () => void;
 }) {
   const { t } = useI18n();
-  const home = REGIONS[HOME_REGION].map;
+  const home = at(HOME_REGION);
   return (
     <svg className="world-map" viewBox={`0 0 100 ${HEIGHT}`} role="img" aria-label={t.world.map}>
-      <rect width="100" height={HEIGHT} className="world-sea" />
-      {CONTINENTS.map((shape, index) => <polygon key={index} className="world-land" points={shape.map(point).join(' ')} />)}
-      {career.abroad.subsidiaries.map(subsidiary => {
-        const { x, y } = REGIONS[subsidiary.region].map;
-        return (
-          <line key={subsidiary.region} className={`world-route world-route-${subsidiary.mode}`}
-            x1={x} y1={y * HEIGHT / 100} x2={home.x} y2={home.y * HEIGHT / 100} />
-        );
-      })}
+      <defs>
+        <radialGradient id="world-ocean" cx="50%" cy="40%" r="75%">
+          <stop offset="0" className="world-ocean-light" />
+          <stop offset="1" className="world-ocean-deep" />
+        </radialGradient>
+        <linearGradient id="world-land-fill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" className="world-land-north" />
+          <stop offset="1" className="world-land-south" />
+        </linearGradient>
+      </defs>
+      <rect width="100" height={HEIGHT} fill="url(#world-ocean)" />
+      <g className="world-graticule" aria-hidden="true">
+        {[10, 20, 30, 40, 50].map(y => <line key={`y${y}`} x1="0" x2="100" y1={y} y2={y} />)}
+        {[10, 20, 30, 40, 50, 60, 70, 80, 90].map(x => <line key={`x${x}`} y1="0" y2={HEIGHT} x1={x} x2={x} />)}
+        <line x1="0" x2="100" y1="30" y2="30" className="world-equator" />
+      </g>
+      <g aria-hidden="true">
+        {CONTINENTS.map((shape, index) => <path key={`s${index}`} className="world-land-shadow" d={smoothPath(shape)} transform="translate(.5 .6)" />)}
+        {CONTINENTS.map((shape, index) => <path key={index} className="world-land" fill="url(#world-land-fill)" d={smoothPath(shape)} />)}
+      </g>
+      {career.abroad.subsidiaries.map(subsidiary => (
+        <path key={subsidiary.region} className={`world-route world-route-${subsidiary.mode}`} d={arcPath(at(subsidiary.region), home)} />
+      ))}
       {REGION_IDS.map(region => {
-        const { x, y } = REGIONS[region].map;
+        const [x, y] = at(region);
         const state = regionState(career, region, tick);
+        const choose = () => region === selected && region === HOME_REGION ? onHome() : onSelect(region);
         return (
-          <g key={region} className={`world-marker world-${state}${region === selected ? ' world-selected' : ''}`} onClick={() => onSelect(region)}>
-            <circle cx={x} cy={y * HEIGHT / 100} r={region === selected ? 2.4 : 1.8} />
-            <text x={x} y={y * HEIGHT / 100 + (LABEL_BELOW.includes(region) ? 4.6 : -3)}>{t.world.regions[region]}</text>
+          <g key={region} className={`world-marker world-${state}${region === selected ? ' world-selected' : ''}`} onClick={choose}>
+            {(state === 'home' || state === 'owned') && <circle cx={x} cy={y} r="3.4" className="world-pulse" />}
+            <circle cx={x} cy={y} r={region === selected ? 2.2 : 1.6} className="world-dot" />
+            {state === 'home' && <path d={`M${x - 0.9},${y + 0.5} V${y - 0.3} L${x},${y - 1} L${x + 0.9},${y - 0.3} V${y + 0.5} Z`} className="world-home-icon" />}
+            <text x={x} y={y + (LABEL_BELOW.includes(region) ? 4.4 : -2.8)}>{t.world.regions[region]}</text>
           </g>
         );
       })}
     </svg>
+  );
+}
+
+/** Colours of the map markers. */
+function WorldLegend() {
+  const { t } = useI18n();
+  const entries = [['home', t.maps.home], ['owned', t.maps.sites], ['open', t.maps.open], ['closed', t.maps.locked]] as const;
+  return (
+    <ul className="world-legend" aria-label={t.maps.legend}>
+      {entries.map(([state, label]) => <li key={state}><span className={`world-key world-key-${state}`} />{label}</li>)}
+    </ul>
   );
 }
 
@@ -133,8 +152,8 @@ function SubsidiaryForm({ world, subsidiary, context, controls }: {
   );
 }
 
-export function WorldPanel({ world, career, controls, onClose }: {
-  world: World; career: CareerState; controls: WorkshopControls; onClose: () => void;
+export function WorldPanel({ world, career, controls, onClose, onTown, onFactory }: {
+  world: World; career: CareerState; controls: WorkshopControls; onClose: () => void; onTown: () => void; onFactory: () => void;
 }) {
   const { t, money } = useI18n();
   const [selected, setSelected] = useState<RegionId>(career.abroad.subsidiaries[0]?.region ?? 'china');
@@ -149,11 +168,13 @@ export function WorldPanel({ world, career, controls, onClose }: {
     <Dialog wide title={t.world.title} onDismiss={onClose}
       actions={<button type="button" className="button" onClick={onClose}>{t.tutorial.close}</button>}
     >
+      <ViewTrail current="world" career onTown={onTown} onFactory={onFactory} />
       <p>{t.world.intro}</p>
       {!licensed && <p className="order-hint text-error">{t.world.needsLicence}</p>}
       <div className="world-layout">
         <div>
-          <WorldMap career={career} tick={world.tick} selected={selected} onSelect={setSelected} />
+          <WorldMap career={career} tick={world.tick} selected={selected} onSelect={setSelected} onHome={onTown} />
+          <WorldLegend />
           <div className="world-regions" role="group" aria-label={t.world.regionsLabel}>
             {REGION_IDS.map(id => (
               <button key={id} type="button" className="button" aria-pressed={id === selected} onClick={() => setSelected(id)}>
@@ -167,7 +188,15 @@ export function WorldPanel({ world, career, controls, onClose }: {
             <h3>{t.world.regions[selected]}</h3>
             <span className="milestone-state">{state === 'closed' ? t.world.states.closed(region.openYear) : t.world.states[state]}</span>
           </header>
-          {selected === HOME_REGION ? <p>{t.world.home}</p> : (
+          {selected === HOME_REGION ? (
+            <>
+              <p>{t.world.home}</p>
+              <div className="trail-actions">
+                <button type="button" className="button button-primary" onClick={onTown}>{t.maps.openTown}</button>
+                <button type="button" className="button" onClick={onFactory}>{t.maps.enterFactory}</button>
+              </div>
+            </>
+          ) : (
             <>
               <dl className="machine-stats">
                 <div><dt>{t.world.wages}</dt><dd>{region.wagePercent}&#8201;%</dd></div>

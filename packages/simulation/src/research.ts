@@ -1,5 +1,7 @@
-import { CAPACITY_UPGRADES, DOCK_CAPACITY_FACTOR, MACHINES, RESEARCH, RESEARCH_IDS, TRANSFER, UPGRADE_COSTS, UTILITY_UPGRADES } from '@silicon-empire/game-data';
-import type { ItemType, MachineLevel, MachineType, Recipe, ResearchId, UpgradeLevel } from '@silicon-empire/game-data';
+import {
+  CAPACITY_UPGRADES, COMPONENT_MACHINES, DOCK_CAPACITY_FACTOR, MACHINES, PROTOTYPE, PROTOTYPES, REFINERS, RESEARCH, RESEARCH_IDS, TRANSFER, UPGRADE_COSTS, UTILITY_UPGRADES,
+} from '@silicon-empire/game-data';
+import type { ComponentMachine, ItemType, MachineLevel, MachineType, ProjectId, Recipe, ResearchId, UpgradeLevel } from '@silicon-empire/game-data';
 import type { Inventory } from './inventory';
 import type { Progress } from './progress';
 
@@ -9,15 +11,61 @@ import type { Progress } from './progress';
  * parts during an analysis and starts its own analysis afterwards.
  */
 export interface ResearchState {
-  readonly active: ResearchId | null;
+  readonly active: ProjectId | null;
   /** Parts delivered to each unfinished project. Kept when the active project changes. */
-  readonly delivered: Readonly<Partial<Record<ResearchId, Inventory>>>;
-  readonly analysing: { readonly id: ResearchId; readonly remaining: number } | null;
-  /** Finished projects in completion order. */
+  readonly delivered: Readonly<Partial<Record<ProjectId, Inventory>>>;
+  readonly analysing: { readonly id: ProjectId; readonly remaining: number } | null;
+  /** Finished projects in completion order. Prototypes are repeatable and never listed. */
   readonly completed: readonly ResearchId[];
+  /** Alternative recipes kept after prototype analyses, in order (v0.27.0). */
+  readonly alternates: readonly ComponentMachine[];
+  /** Alternatives offered by the last prototype, one to keep; empty when no choice is waiting. */
+  readonly offer: readonly ComponentMachine[];
 }
 
-export const NO_RESEARCH: ResearchState = { active: null, delivered: {}, analysing: null, completed: [] };
+export const NO_RESEARCH: ResearchState = { active: null, delivered: {}, analysing: null, completed: [], alternates: [], offer: [] };
+
+/** Alternatives a mode can unlock: every one in a career, the refiners' elsewhere, none to unlock in a sandbox. */
+export function alternatePool(progress: Progress): readonly ComponentMachine[] {
+  if (progress.sandbox) return [];
+  return progress.career ? COMPONENT_MACHINES : REFINERS;
+}
+
+export function alternateUnlocked(progress: Progress, research: ResearchState, machine: ComponentMachine): boolean {
+  return progress.sandbox || research.alternates.includes(machine);
+}
+
+/** Prototypes analysed so far, including one whose offer waits for a choice. */
+export function prototypesDone(research: ResearchState): number {
+  return research.alternates.length + (research.offer.length > 0 ? 1 : 0);
+}
+
+/** Parts of the next prototype. */
+export function prototypeCost(progress: Progress, index: number): Inventory {
+  const { item, base, step } = progress.career ? PROTOTYPES.career : PROTOTYPES.classic;
+  return { [item]: base + step * index };
+}
+
+/** Parts of a project; a prototype's grow with those already analysed. */
+export function projectCost(progress: Progress, research: ResearchState, id: ProjectId): Inventory {
+  return id === PROTOTYPE ? prototypeCost(progress, prototypesDone(research)) : RESEARCH[id].cost;
+}
+
+export function projectTicks(id: ProjectId): number {
+  return id === PROTOTYPE ? PROTOTYPES.ticks : RESEARCH[id].ticks;
+}
+
+/**
+ * Alternatives a finished prototype offers: the next two locked ones of the pool, starting at an
+ * offset that moves with every prototype, so offers vary but replay the same way.
+ */
+export function prototypeOffer(progress: Progress, research: ResearchState): ComponentMachine[] {
+  const locked = alternatePool(progress).filter(machine => !research.alternates.includes(machine));
+  if (locked.length === 0) return [];
+  const start = research.alternates.length * 3 % locked.length;
+  const rotated = [...locked.slice(start), ...locked.slice(0, start)];
+  return rotated.slice(0, 2);
+}
 
 /**
  * Finished projects. Sandbox workshops already have every building and Mk2 upgrade, but numeric bonuses
@@ -27,7 +75,12 @@ export function researched(_progress: Progress, research: ResearchState, id: Res
   return research.completed.includes(id);
 }
 
-export function researchAvailable(progress: Progress, research: ResearchState, id: ResearchId): boolean {
+export function researchAvailable(progress: Progress, research: ResearchState, id: ProjectId): boolean {
+  if (id === PROTOTYPE) {
+    // One prototype at a time, and none while its offer waits for a choice.
+    return research.analysing?.id !== PROTOTYPE && research.offer.length === 0 &&
+      alternatePool(progress).some(machine => !research.alternates.includes(machine));
+  }
   if (research.completed.includes(id) || research.analysing?.id === id) return false;
   const { milestones = [], research: projects = [] } = RESEARCH[id].requires;
   return (progress.sandbox || milestones.every(milestone => progress.completed.includes(milestone))) &&
@@ -35,15 +88,21 @@ export function researchAvailable(progress: Progress, research: ResearchState, i
 }
 
 /** Units of `item` the active project still needs. */
-export function researchStillNeeded(research: ResearchState, item: ItemType): number {
+export function researchStillNeeded(progress: Progress, research: ResearchState, item: ItemType): number {
   if (!research.active) return 0;
-  const required = RESEARCH[research.active].cost[item] ?? 0;
+  const required = projectCost(progress, research, research.active)[item] ?? 0;
   return Math.max(0, required - (research.delivered[research.active]?.[item] ?? 0));
 }
 
-export function researchPartsDone(research: ResearchState, id: ResearchId): boolean {
+export function researchPartsDone(progress: Progress, research: ResearchState, id: ProjectId): boolean {
   const delivered = research.delivered[id] ?? {};
-  return Object.entries(RESEARCH[id].cost).every(([item, count]) => (delivered[item as ItemType] ?? 0) >= (count ?? 0));
+  return Object.entries(projectCost(progress, research, id)).every(([item, count]) => (delivered[item as ItemType] ?? 0) >= (count ?? 0));
+}
+
+/** A finished analysis: a research project joins the completed list, a prototype makes its offer. */
+export function finishAnalysis(progress: Progress, research: ResearchState, id: ProjectId): ResearchState {
+  if (id !== PROTOTYPE) return { ...research, analysing: null, completed: [...research.completed, id] };
+  return { ...research, analysing: null, offer: prototypeOffer(progress, research) };
 }
 
 /** Buildings unlocked by finished research. */

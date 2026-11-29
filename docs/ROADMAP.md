@@ -83,7 +83,7 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.26.0** fait commencer la partie par l’achat d’un terrain à Valmont, ajoute les vues Monde, Ville et Usine, et l’extraction de minerais (gisements, extracteurs, raffineries).
 
-**v0.27.0** ajoute les cadences réglables, les recettes alternatives de la presse et de la graveuse, le débit par produit et un planificateur avec diagnostic sur le site affiché.
+**v0.27.0** ajoute la cadence réglable (modules de cadence), les recettes alternatives débloquées par prototypes, les taux par minute, le planificateur, les routeurs collés à tout bord d’un bâtiment, une deuxième entrée pour les machines à plusieurs ingrédients, les rampes automatiques de l’étage, et des cartes Monde et Ville redessinées avec un fil de navigation.
 
 **v0.25.0** ajoute l’énergie avancée : panneaux solaires (jour, nuit et saisons), batteries, onduleurs, disjoncteur et panneau Énergie.
 

@@ -4,7 +4,7 @@ Ce guide suit une partie en mode **Carrière**, le mode par défaut. Le même pa
 
 ## 0. Choisir son terrain
 
-Après « Nouvelle partie », choisissez un terrain sur la carte de Valmont : sa taille, son prix et ses atouts (autoroute, rivière, gisements). L’ancien atelier reprend le terrain classique. Pendant la partie, la barre du haut passe de la vue Usine à la vue Ville (votre terrain) ou Monde (en carrière). Sur un terrain à gisements, posez un **extracteur** exactement sur un gisement, puis envoyez le minerai à la raffinerie qui en fait une matière première.
+Après « Nouvelle partie », choisissez un terrain sur la carte de Valmont : sa taille, son prix et ses atouts (autoroute, rivière, gisements). L’ancien atelier reprend le terrain classique. Pendant la partie, la barre du haut passe de la vue Usine à la vue Ville (votre terrain) ou Monde (en carrière) ; dans ces vues, le fil « Monde › Ville › Usine » et un clic sur votre terrain ramènent à l’usine. Sur un terrain à gisements, posez un **extracteur** exactement sur un gisement, puis envoyez le minerai à la raffinerie qui en fait une matière première.
 
 ## 1. Créer l’entreprise
 
@@ -29,9 +29,9 @@ L’entreprise démarre avec **0 €**. Ouvrir **Banque** et prendre le **prêt 
 4. Un **raccordement au réseau** (onglet Énergie), puis un **câble** tracé jusqu’à la machine : sans courant, elle ne démarre pas.
 5. Un quai d’**Expédition**, relié par convoyeur à la sortie de la machine. Il vend chaque composant reçu au grossiste.
 
-Un seul convoyeur suffit pour tous les ingrédients : le quai envoie à la machine ce qui lui manque, dans les bonnes proportions.
+Un seul convoyeur suffit pour tous les ingrédients : le quai envoie à la machine ce qui lui manque, dans les bonnes proportions. Les machines à plusieurs ingrédients ont aussi une deuxième entrée : un convoyeur par ingrédient évite qu’un ingrédient en trop bloque l’autre.
 
-Pour modifier une ligne, retracez-la par-dessus : les convoyeurs déjà posés tournent pour suivre le nouveau tracé (gratuit) ou changent de niveau (vous payez la différence). Pour croiser une autre ligne, posez une **entrée de tunnel** avant elle et une **sortie de tunnel** après, dans le même sens, à 4 tuiles d’écart au plus. Ou passez par l’**étage** : une **rampe montante**, des convoyeurs tracés avec **Étage** activé (touche **E**), puis une **rampe descendante** orientée dans le même sens. L’étage passe au-dessus des tapis, des murs et des portes, pas des machines.
+Pour modifier une ligne, retracez-la par-dessus : les convoyeurs déjà posés tournent pour suivre le nouveau tracé (gratuit) ou changent de niveau (vous payez la différence). Pour croiser une autre ligne, posez une **entrée de tunnel** avant elle et une **sortie de tunnel** après, dans le même sens, à 4 tuiles d’écart au plus. Ou passez par l’**étage** : tracez la ligne avec **Étage** activé (touche **E**) en commençant et en finissant sur un sol libre ; les rampes montante et descendante s’y posent seules. L’étage passe au-dessus des tapis, des murs et des portes, pas des machines.
 
 ## 4. Commander et vendre
 
@@ -51,7 +51,10 @@ La machine produit, le quai d’expédition vend : le capital monte. Le panneau 
 - **Concurrence** : des rivaux vendent sur les mêmes marchés. Vendre beaucoup d’un même produit fait baisser son prix ; un marché délaissé devient plus cher. Le panneau montre la demande, l’offre des rivaux, votre part et l’indice de prix.
 - **Monde** : la licence **Expansion internationale** (100 000 €) permet d’acheter une usine dans chaque autre région. Choisir son produit, puis la vendre sur place, l’envoyer au grossiste de l’atelier ou l’envoyer à un quai de réception, par bateau (lent, bon marché) ou par avion (rapide, cher). Une usine dont le mois n’est pas payé reste à l’arrêt.
 - **Énergie** : des panneaux solaires produisent le jour (plus en été), des batteries gardent le surplus pour la nuit, un onduleur prend le relais pendant une coupure. Ne dépassez pas 120 % de ce que le réseau peut fournir, sinon le disjoncteur coupe tout dix secondes. Le panneau Énergie résume chaque réseau.
-- **Routeurs collés** : un répartiteur ou un fusionneur posé contre le port de sortie d’une machine la vide directement, sans convoyeur. Améliorés, les répartiteurs trient jusqu’à trois composants et les fusionneurs servent une entrée en priorité.
+- **Routeurs collés** : un répartiteur ou un fusionneur posé contre le port de sortie d’une machine la vide directement, sans convoyeur ; posé contre n’importe quel bord d’un bâtiment qui reçoit des objets, il l’alimente directement. Améliorés, les répartiteurs trient jusqu’à trois composants et les fusionneurs servent une entrée en priorité.
+- **Cadence** : dans l’inspecteur, ralentissez une machine (moins de courant) ou, avec des modules de cadence, accélérez-la jusqu’à 250 % (beaucoup plus de courant). Les débits nominal et réel s’affichent par minute.
+- **Recettes alternatives** : au laboratoire, analysez un **prototype** ; choisissez une des deux recettes proposées, puis activez-la dans l’inspecteur d’une machine vide.
+- **Planificateur** : indiquez un produit et un débit par minute ; il donne les machines, leur cadence, les achats et la puissance. L’onglet Bilan compare ce que l’usine produit et consomme.
 - **Statistiques** : la barre du haut montre les revenus et dépenses du mois, la production par minute et l’énergie.
 - **Planificateur**. Choisissez un produit, une recette, une cadence et une cible par minute. Le panneau calcule les besoins en matières et en machines, puis montre le débit observé sur le site. Dans le diagnostic, **Voir** sélectionne la machine et centre la carte dessus.
 - **Cadence et recettes**. Inspectez une machine pour changer la cadence de ses prochains lots. La presse et la graveuse ont une recette alternative. Attendez que le lot se termine et que le stock d’entrée convienne aux nouvelles proportions pour changer de recette.

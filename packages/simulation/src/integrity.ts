@@ -1,14 +1,17 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PRODUCTION_CADENCES, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
+  CLOCK, PROTOTYPE, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
 } from '@silicon-empire/game-data';
-import type { ItemType, MarketId, MilestoneId, ResearchId, RivalId } from '@silicon-empire/game-data';
+import type { ItemType, MarketId, MilestoneId, ProjectId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
 import type { Inventory } from './inventory';
-import { createProgress, milestoneAvailable, milestoneDone, modelUnlocked, orderableItems, rewardsEarned, unlockedMachines } from './progress';
+import { createProgress, machineRecipe, milestoneAvailable, milestoneDone, modelUnlocked, orderableItems, rewardsEarned, unlockedMachines } from './progress';
 import type { Progress } from './progress';
-import { NO_RESEARCH, holdCapacity, researchAvailable, researchPartsDone, upgradeUnlocked } from './research';
+import {
+  NO_RESEARCH, alternatePool, alternateUnlocked, holdCapacity, projectCost, projectTicks, prototypeCost, prototypeOffer, prototypesDone,
+  researchAvailable, researchPartsDone, upgradeUnlocked,
+} from './research';
 import type { ResearchState } from './research';
 import { salesAccounts, validSaleTerms } from './sales';
 import { candidatesFor, postAccepts } from './staff';
@@ -160,21 +163,42 @@ function checkResearch(progress: Progress, research: ResearchState): boolean {
     if (!RESEARCH_IDS.includes(id) || !researchAvailable(progress, replay, id)) return false;
     replay = { ...replay, completed: [...replay.completed, id] };
   }
+  if (!checkAlternates(progress, research)) return false;
   const { analysing, active } = research;
   if (analysing) {
-    if (!RESEARCH_IDS.includes(analysing.id) || !researchAvailable(progress, { ...research, analysing: null }, analysing.id)) return false;
-    if (!Number.isInteger(analysing.remaining) || analysing.remaining < 1 || analysing.remaining > RESEARCH[analysing.id].ticks) return false;
+    if (!isProject(analysing.id) || !researchAvailable(progress, { ...research, analysing: null }, analysing.id)) return false;
+    if (!Number.isInteger(analysing.remaining) || analysing.remaining < 1 || analysing.remaining > projectTicks(analysing.id)) return false;
   }
   if (active && (active === analysing?.id || !researchAvailable(progress, research, active))) return false;
   return Object.entries(research.delivered).every(([id, delivered]) => {
-    const project = id as ResearchId;
-    if (!RESEARCH_IDS.includes(project) || !delivered || !researchAvailable(progress, research, project)) return false;
-    const cost = RESEARCH[project].cost;
+    const project = id as ProjectId;
+    if (!isProject(project) || !delivered || !researchAvailable(progress, research, project)) return false;
+    const cost = projectCost(progress, research, project);
     const units = ITEM_TYPES.filter(item => (delivered[item] ?? 0) > 0);
     // Parts complete only while they wait for the running analysis to finish.
-    return units.length > 0 && (!researchPartsDone(research, project) || (project === active && analysing !== null)) &&
+    return units.length > 0 && (!researchPartsDone(progress, research, project) || (project === active && analysing !== null)) &&
       units.every(item => (delivered[item] ?? 0) <= (cost[item] ?? 0));
   });
+}
+
+function isProject(id: string): id is ProjectId {
+  return id === PROTOTYPE || (RESEARCH_IDS as readonly string[]).includes(id);
+}
+
+/** Kept alternatives come from the mode's pool, once each, and a waiting offer is the one the last prototype made. */
+function checkAlternates(progress: Progress, research: ResearchState): boolean {
+  const pool = alternatePool(progress);
+  if (new Set(research.alternates).size !== research.alternates.length || research.alternates.some(machine => !pool.includes(machine))) return false;
+  if (research.offer.length === 0) return true;
+  if (research.analysing?.id === PROTOTYPE) return false;
+  const expected = prototypeOffer(progress, { ...research, offer: [] });
+  return research.offer.length === expected.length && research.offer.every((machine, index) => machine === expected[index]);
+}
+
+/** Parts consumed by prototypes already analysed and the one under analysis. */
+function prototypeCosts(progress: Progress, research: ResearchState): Inventory[] {
+  const analysed = Array.from({ length: prototypesDone(research) }, (_, index) => prototypeCost(progress, index));
+  return research.analysing?.id === PROTOTYPE ? [...analysed, prototypeCost(progress, analysed.length)] : analysed;
 }
 
 /** Bills, cables and wear are consistent with the layout and the land owned. */
@@ -299,12 +323,16 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
       (machine.level === 3 && !upgradeUnlocked(world.progress, world.research, machine.type, 2)))) {
       return null;
     }
-    const recipe = machineRecipe(world, machine);
-    if (machine.model && (!recipe || !modelUnlocked(world.progress, machine.model))) {
+    if (machine.model && (!machineRecipe(world, machine) || !modelUnlocked(world.progress, machine.model))) {
       return null;
     }
-    if (machine.cadence !== undefined && (!recipe || !PRODUCTION_CADENCES.includes(machine.cadence))) return null;
-    if (machine.alternateRecipe !== undefined && (machine.alternateRecipe !== true || !recipe)) return null;
+    // Clock speed within what the installed cadence modules allow; alternative recipes once unlocked.
+    if (machine.modules !== undefined && (!isClockable(machine.type) || !Number.isInteger(machine.modules) ||
+      machine.modules < 1 || machine.modules > CLOCK.maxModules)) return null;
+    if (machine.clock !== undefined && (!isClockable(machine.type) || !Number.isInteger(machine.clock) || machine.clock === CLOCK.base ||
+      machine.clock < CLOCK.min || machine.clock > maxClock(machine.modules ?? 0))) return null;
+    if (machine.alternate !== undefined && (machine.alternate !== true || !isComponentMachine(machine.type) ||
+      !alternateUnlocked(world.progress, world.research, machine.type))) return null;
     previousId = machine.id;
     ids.machines.add(machine.id);
     machines.set(String(machine.id), machine);
@@ -495,7 +523,8 @@ export function checkIntegrity(world: World): boolean {
   const completedCosts = world.progress.completed.map(id => MILESTONES[id].cost);
   const researchCosts = [
     ...world.research.completed.map(id => RESEARCH[id].cost),
-    ...world.research.analysing ? [RESEARCH[world.research.analysing.id].cost] : [],
+    ...world.research.analysing && world.research.analysing.id !== PROTOTYPE ? [RESEARCH[world.research.analysing.id].cost] : [],
+    ...prototypeCosts(world.progress, world.research),
     ...Object.values(world.research.delivered),
   ];
   const deliveredToMilestones = [...completedCosts, ...Object.values(world.progress.delivered), ...researchCosts]

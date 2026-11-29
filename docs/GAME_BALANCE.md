@@ -10,16 +10,24 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
-## Cadences et recettes v0.27.0
+## Cadence et recettes alternatives v0.27.0
 
-La cadence se règle à 50, 75, 100, 125 ou 150 %. La durée nominale d’un lot est divisée par ce facteur et arrondie au tick supérieur. La demande électrique est multipliée par ce facteur et arrondie au kW supérieur. Une presse Mk1 à 150 % réclame 18 kW et atteint 7,5 lots standard par minute lorsque les entrées et la sortie suivent.
+- Cadence de 10 % à 100 %, plus 50 points par module de cadence (3 000 €, 3 au plus) : 250 % au maximum. Temps de lot divisé par la cadence. Puissance = puissance nominale × (cadence / 100)^1,5, arrondie au pour cent : 3 % à 10 %, 35 % à 50 %, 184 % à 150 %, 283 % à 200 %, 395 % à 250 %.
+- Repère : dans Satisfactory, chaque fragment de puissance relève aussi la limite de 50 %, trois au plus (250 %), et la consommation suit un exposant d’environ 1,32 ([wiki du jeu, Clock speed](https://satisfactory.wiki.gg/wiki/Clock_speed), [Advanced clock speed](https://satisfactory.wiki.gg/wiki/Tutorial%3AAdvanced_clock_speed)). Silicon Empire garde le principe mais prend un exposant de 1,5 : sur-cadencer coûte plus cher, sous-cadencer économise davantage.
+- Prototypes : 1 200 ticks d’analyse ; 2 + n cartes électroniques en carrière, 10 + 5n PC bureautiques testés en Classique (n = prototypes déjà analysés). Chaque prototype propose deux alternatives verrouillées ; il en faut 10 en carrière et 3 en Classique pour toutes les débloquer.
 
-| Machine | Recette standard | Variante | Durée standard / alternative à 100 % |
-|---|---|---|---:|
-| Presse à condensateurs | 2 céramiques + 1 cuivre (70 €) | 1 céramique + 2 cuivres (65 €) | 12 s / 15 s |
-| Graveuse de circuits | 1 stratifié + 2 cuivres (80 €) | 2 stratifiés + 1 cuivre (100 €) | 15 s / 12 s |
-
-Les variantes réduisent le besoin d’une matière. L’autre matière, le temps de cycle et les prix locaux déterminent le meilleur choix pour la chaîne.
+| Machine | Recette standard | Recette alternative |
+|---|---|---|
+| Presse à condensateurs | 2 céramique + 1 cuivre, 12 s | 3 cuivre, 15 s |
+| Graveuse | 1 verre-époxy + 2 cuivre, 15 s | 1 verre-époxy + 1 cuivre, 24 s |
+| Bobineuse | 2 cuivre + 2 ferrite, 20 s | 3 cuivre + 2 minerai de fer, 24 s |
+| Ligne CMS | 1 circuit nu + 2 bobines + 1 transformateur, 30 s | 1 circuit nu + 4 bobines, 36 s |
+| Fonderie mémoire | 1 wafer + 1 substrat, 15 s | 2 wafers, 21 s |
+| Fonderie processeurs | 2 wafers + 1 substrat, 30 s | 3 wafers + 1 substrat, 24 s |
+| Fonderie graphique | 2 wafers + 2 substrats, 30 s | 2 wafers + 1 substrat + 2 cuivre, 36 s |
+| Fonderie de cuivre | 2 minerais, 6 s | 3 minerais, 3 s |
+| Four à céramique | 2 sables, 6 s | 1 sable + 1 minerai de fer, 8 s |
+| Four à ferrite | 2 minerais, 8 s | 3 minerais, 4 s |
 
 ## Terrains et extraction v0.26.0
 

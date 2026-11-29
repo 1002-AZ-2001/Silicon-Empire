@@ -1,4 +1,4 @@
-import { CALENDAR, DEFAULT_CADENCE, ENERGY, LEVELS, PLOTS, PLOT_EFFECTS, POWER, POWER_SOURCES, POWER_USE_KW, STORAGE_UNITS, UTILITY_UPGRADES, WEAR } from '@silicon-empire/game-data';
+import { CALENDAR, CLOCK, clockPowerPercent, ENERGY, LEVELS, PLOTS, PLOT_EFFECTS, POWER, POWER_SOURCES, POWER_USE_KW, STORAGE_UNITS, UTILITY_UPGRADES, WEAR } from '@silicon-empire/game-data';
 import type { Recipe, SkillLevel } from '@silicon-empire/game-data';
 import { tilesOf } from './rooms';
 import { developerPercent } from './company';
@@ -44,12 +44,13 @@ export interface PowerMap {
   readonly machineNetwork: ReadonlyMap<number, number>;
 }
 
-/** kW a machine draws at its level; 0 for machines without a motor. */
-export function powerUse(machine: Pick<Machine, 'type' | 'level' | 'cadence'>): number {
+/** kW a machine draws at its level and clock speed; 0 for machines without a motor. */
+export function powerUse(machine: Machine): number {
   // Utility upgrades (storage, routers, laboratory…) change what a building does, not what it draws.
   const level = UTILITY_UPGRADES.includes(machine.type) ? 1 : machine.level ?? 1;
-  const cadence = machine.cadence ?? DEFAULT_CADENCE;
-  return Math.ceil((POWER_USE_KW[machine.type] ?? 0) * LEVELS[level].powerPercent * cadence / 10_000);
+  // Over- and underclocking change power faster than speed.
+  const clock = clockPowerPercent(machine.clock ?? CLOCK.base);
+  return Math.ceil((POWER_USE_KW[machine.type] ?? 0) * LEVELS[level].powerPercent * clock / 10_000);
 }
 
 interface Topology {

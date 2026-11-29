@@ -1,12 +1,13 @@
 import {
-  BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
-  PRODUCTION_CADENCES, publishedDesignSchema,
+  CLOCK, COMPONENT_MACHINES, PROTOTYPE, maxClock, BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
+  publishedDesignSchema,
 } from '@silicon-empire/game-data';
 import {
   DEFAULT_COMPANY, MERGER_INPUTS, ROTATIONS, createCompetition, ROUTER_SIDES, candidatesFor, checkIntegrity, createStaff, withRequiredStaff,
 } from '@silicon-empire/simulation';
 import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
+import type { ComponentMachine } from '@silicon-empire/game-data';
 
 export const SAVE_VERSION = 27;
 const OLD_MAP = 64;
@@ -361,6 +362,7 @@ function migrateV9(value: unknown): unknown {
     utilities: { enabled: false, cut: false, nextBill: 1, spentCents: 0 }, cables: [], wear: {}, company: DEFAULT_COMPANY, sites: [],
     transfers: { list: [], nextId: 1, spentCents: 0 },
     energy: { charges: {}, overloadTicks: 0, trippedUntil: 0 },
+    research: { ...v9.data.world.research, alternates: [], offer: [] },
   });
   // Roles arrive with v15: the v10 record keeps employees without one.
   const employees = staff.employees.map(employee => ({
@@ -974,33 +976,38 @@ function migrateV25(value: unknown): z.input<typeof saveV26> | null {
 }
 
 const worldV26 = saveV26.shape.world.shape;
-const productionStateV26 = worldV26.production.valueType;
-const layoutV27 = {
-  machines: z.array(machinesV26.element.extend({
-    cadence: z.union(PRODUCTION_CADENCES.map(value => z.literal(value))).optional(),
-    alternateRecipe: z.literal(true).optional(),
-  })).max(WORKSHOP.columns * WORKSHOP.rows),
-  production: z.record(machineId, productionStateV26.extend({
-    batch: productionStateV26.shape.batch.unwrap().extend({ duration: count.optional() }).nullable(),
-  })),
-  finished: inventory.optional(),
-};
+const machinesV27 = z.array(worldV26.machines.element.extend({
+  clock: z.int().min(CLOCK.min).max(maxClock(CLOCK.maxModules)).optional(),
+  modules: z.int().min(1).max(CLOCK.maxModules).optional(),
+  alternate: z.literal(true).optional(),
+})).max(WORKSHOP.columns * WORKSHOP.rows);
+const projectId = z.enum([...RESEARCH_IDS, PROTOTYPE]);
+const componentMachine = z.enum(COMPONENT_MACHINES as [ComponentMachine, ...ComponentMachine[]]);
 
-/** Version 27: machine settings, original batch durations and finished units per layout. */
+/** Version 27 (v0.27.0): clock speeds, cadence modules, alternative recipes and prototypes. */
 const saveV27 = z.strictObject({
   version: z.literal(SAVE_VERSION),
   ...header,
   world: z.strictObject({
     ...worldV26,
-    ...layoutV27,
-    sites: z.array(worldV26.sites.element.extend(layoutV27)).max(REGION_IDS.length),
+    machines: machinesV27,
+    sites: z.array(worldV26.sites.element.extend({ machines: machinesV27 })).max(REGION_IDS.length),
+    research: worldV26.research.extend({
+      active: projectId.nullable(),
+      delivered: z.partialRecord(projectId, inventory),
+      analysing: z.strictObject({ id: projectId, remaining: z.int().positive() }).nullable(),
+      alternates: z.array(componentMachine).max(COMPONENT_MACHINES.length),
+      offer: z.array(componentMachine).max(2),
+    }),
   }),
 });
 
-/** Existing layouts run at normal cadence with the standard recipe. */
+/** Machines run at 100 % with the standard recipe; no prototype was analysed before v0.27.0. */
 function migrateV26(value: unknown): z.input<typeof saveV27> | null {
   const v26 = saveV26.safeParse(value);
-  return v26.success ? { ...v26.data, version: SAVE_VERSION } : null;
+  if (!v26.success) return null;
+  const { world } = v26.data;
+  return { ...v26.data, version: SAVE_VERSION, world: { ...world, research: { ...world.research, alternates: [], offer: [] } } };
 }
 
 const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26];

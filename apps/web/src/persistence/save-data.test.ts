@@ -14,6 +14,12 @@ function withoutRoles<T>(saved: T): T {
   return saved;
 }
 
+/** Saves before v27 (v0.27.0) have no alternative recipes nor prototype offers. */
+function withoutAlternates(world: { research?: object }) {
+  // A copy: the research object may be shared with the world the test compares against.
+  if (world.research) world.research = Object.fromEntries(Object.entries(world.research).filter(([key]) => key !== 'alternates' && key !== 'offer'));
+}
+
 /** Saves before v12 (v0.9.1) cover a 64 × 64 map. */
 const OLD_MAP = { columns: 64, rows: 64 };
 
@@ -128,6 +134,7 @@ describe('schéma de sauvegarde', () => {
     delete v2.world.sites;
     delete v2.world.transfers;
     delete v2.world.energy;
+    withoutAlternates(v2.world);
     for (const key of ['routers', 'production', 'progress', 'sales', 'design', 'deliveries', 'research', 'staff', 'floors', 'parcels', 'utilities', 'cables', 'wear', 'company']) delete v2.world[key];
     Object.assign(v2.world, OLD_MAP);
     for (const key of ['produced', 'consumed', 'delivered']) delete v2.world.ledger[key];
@@ -140,6 +147,7 @@ describe('schéma de sauvegarde', () => {
     delete v3.world.sites;
     delete v3.world.transfers;
     delete v3.world.energy;
+    withoutAlternates(v3.world);
     for (const key of ['production', 'progress', 'sales', 'design', 'deliveries', 'research', 'staff', 'floors', 'parcels', 'utilities', 'cables', 'wear', 'company']) delete v3.world[key];
     Object.assign(v3.world, OLD_MAP);
     for (const key of ['produced', 'consumed', 'delivered']) delete v3.world.ledger[key];
@@ -296,13 +304,14 @@ describe('schéma de sauvegarde', () => {
     delete v8.world.sites;
     delete v8.world.transfers;
     delete v8.world.energy;
+    withoutAlternates(v8.world);
     delete v8.world.research;
     delete v8.world.staff;
     delete v8.world.floors;
     delete v8.world.parcels;
     for (const key of ['utilities', 'cables', 'wear', 'company']) delete v8.world[key];
     Object.assign(v8.world, OLD_MAP);
-    expect(decodeSave(v8)?.world.research).toEqual({ active: null, delivered: {}, analysing: null, completed: [] });
+    expect(decodeSave(v8)?.world.research).toEqual({ active: null, delivered: {}, analysing: null, completed: [], alternates: [], offer: [] });
     expect(decodeSave({ ...v8, world: { ...v8.world, research: world.research } })).toBeNull();
   });
 
@@ -400,6 +409,7 @@ describe('personnel dans la sauvegarde', () => {
     delete legacyWorld.sites;
     delete legacyWorld.transfers;
     delete legacyWorld.energy;
+    withoutAlternates(legacyWorld);
     delete legacyWorld.floors;
     delete legacyWorld.parcels;
     for (const key of ['utilities', 'cables', 'wear', 'company']) delete legacyWorld[key];
@@ -422,6 +432,7 @@ describe('sols dans la sauvegarde', () => {
     delete v10.world.sites;
     delete v10.world.transfers;
     delete v10.world.energy;
+    withoutAlternates(v10.world);
     withoutRoles(v10);
     delete v10.world.floors;
     delete v10.world.parcels;
@@ -444,6 +455,7 @@ describe('parcelles dans la sauvegarde', () => {
     delete v11.world.sites;
     delete v11.world.transfers;
     delete v11.world.energy;
+    withoutAlternates(v11.world);
     withoutRoles(v11);
     delete v11.world.parcels;
     for (const key of ['utilities', 'cables', 'wear', 'company']) delete v11.world[key];
@@ -468,6 +480,7 @@ describe('carrière dans la sauvegarde', () => {
     delete v12.world.sites;
     delete v12.world.transfers;
     delete v12.world.energy;
+    withoutAlternates(v12.world);
     withoutRoles(v12);
     for (const key of ['utilities', 'cables', 'wear', 'company']) delete v12.world[key];
     expect(decodeSave(v12)).toEqual({ ...record, world: asLegacy(record.world) });
@@ -488,6 +501,7 @@ describe('énergie et usure dans la sauvegarde', () => {
     delete v13.world.sites;
     delete v13.world.transfers;
     delete v13.world.energy;
+    withoutAlternates(v13.world);
     withoutRoles(v13);
     for (const key of ['utilities', 'cables', 'wear', 'company']) delete v13.world[key];
     expect(decodeSave(v13)?.world).toMatchObject({ utilities: { enabled: false }, cables: [], wear: {} });
@@ -509,6 +523,7 @@ describe('rôles et entreprise dans la sauvegarde', () => {
     delete v14.world.sites;
     delete v14.world.transfers;
     delete v14.world.energy;
+    withoutAlternates(v14.world);
     delete v14.world.company;
     delete v14.world.machines[0].restock;
     const migrated = decodeSave(v14);
@@ -535,14 +550,17 @@ describe('époques dans la sauvegarde', () => {
     delete v15.world.sites;
     delete v15.world.transfers;
     delete v15.world.energy;
+    withoutAlternates(v15.world);
     for (const key of ['startYear', 'released', 'era', 'retoolCents', 'abroad', 'competition', 'houseChips']) delete v15.world.progress.career[key];
     expect(decodeSave(v15)).toEqual({ ...record, world });
     const plain = JSON.parse(JSON.stringify({ ...record, version: 15 }));
     delete plain.world.sites;
     delete plain.world.transfers;
     delete plain.world.energy;
+    withoutAlternates(plain.world);
     delete plain.world.transfers;
     delete plain.world.energy;
+    withoutAlternates(plain.world);
     expect(decodeSave(plain)).toEqual(record);
     expect(SAVE_VERSION).toBe(27);
   });
@@ -566,6 +584,7 @@ describe('usines à l’étranger dans la sauvegarde', () => {
     delete v16.world.sites;
     delete v16.world.transfers;
     delete v16.world.energy;
+    withoutAlternates(v16.world);
     delete v16.world.progress.career.abroad;
     delete v16.world.progress.career.competition;
     delete v16.world.progress.career.houseChips;
@@ -586,6 +605,7 @@ describe('concurrence dans la sauvegarde', () => {
     delete v17.world.sites;
     delete v17.world.transfers;
     delete v17.world.energy;
+    withoutAlternates(v17.world);
     delete v17.world.progress.career.competition;
     delete v17.world.progress.career.houseChips;
     expect(decodeSave(v17)).toEqual(saved);
@@ -610,6 +630,7 @@ describe('puces maison dans la sauvegarde', () => {
     delete v18.world.sites;
     delete v18.world.transfers;
     delete v18.world.energy;
+    withoutAlternates(v18.world);
     const old = v18.world.progress.career;
     old.houseChips = undefined;
     delete old.houseChips;
@@ -671,6 +692,7 @@ describe('étage dans la sauvegarde', () => {
     expect(decodeSave({ ...JSON.parse(JSON.stringify(upstairs)), version: 21 })).toBeNull();
     const v21 = JSON.parse(JSON.stringify({ ...record, version: 21 }));
     delete v21.world.energy;
+    withoutAlternates(v21.world);
     for (const site of v21.world.sites) delete site.energy;
     expect(decodeSave(v21)).toEqual(record);
   });
@@ -690,6 +712,7 @@ describe('marketing dans la sauvegarde', () => {
     expect(decodeSave(forged)).toBeNull();
     const v22 = JSON.parse(JSON.stringify({ ...record, version: 22, world: funded }));
     delete v22.world.energy;
+    withoutAlternates(v22.world);
     for (const key of ['reputation', 'campaigns', 'events', 'marketingSpentCents', 'rejectsSeen']) delete v22.world.progress.career.competition[key];
     expect(decodeSave(v22)).toEqual({ ...record, world: funded });
   });
@@ -709,6 +732,7 @@ describe('filtres multiples dans la sauvegarde', () => {
       { kind: 'configure', id: 1, filter: { item: 'cpu-8c', output: 'left' } });
     const v23 = JSON.parse(JSON.stringify({ ...record, version: 23, world: single }));
     delete v23.world.energy;
+    withoutAlternates(v23.world);
     v23.world.machines[0].filter = v23.world.machines[0].filters[0];
     delete v23.world.machines[0].filters;
     expect(decodeSave(v23)).toEqual({ ...record, world: single });
@@ -723,6 +747,26 @@ describe('terrain et extraction dans la sauvegarde', () => {
     const forged = JSON.parse(JSON.stringify(saved));
     forged.world.plot = 'castle';
     expect(decodeSave(forged)).toBeNull();
-    expect(decodeSave({ ...JSON.parse(JSON.stringify(record)), version: 25 })).toEqual(record);
+    const v25 = { ...JSON.parse(JSON.stringify(record)), version: 25 };
+    withoutAlternates(v25.world);
+    expect(decodeSave(v25)).toEqual(record);
+  });
+});
+
+describe('cadence et recettes alternatives dans la sauvegarde', () => {
+  it('garde cadence, modules, recette alternative et offre de prototype, et relit une sauvegarde v26', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build', type: 'kiln', x: 10, y: 10, rotation: 0 });
+    world = run(world, { kind: 'set-modules', id: 1, modules: 2 });
+    world = run(world, { kind: 'set-clock', id: 1, clock: 180 });
+    world = run(world, { kind: 'set-recipe', id: 1, alternate: true });
+    const saved: SaveRecord = { ...record, world };
+    expect(decodeSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    // A clock above what the modules allow is refused.
+    const forged = JSON.parse(JSON.stringify(saved));
+    forged.world.machines[0].clock = 250;
+    expect(decodeSave(forged)).toBeNull();
+    const v26 = { ...JSON.parse(JSON.stringify(record)), version: 26 };
+    withoutAlternates(v26.world);
+    expect(decodeSave(v26)).toEqual(record);
   });
 });

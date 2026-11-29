@@ -1,10 +1,10 @@
 import {
   CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, STORAGE_UNITS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, PRODUCTION, ROLE_EFFECTS, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
-  ALTERNATE_RECIPES, DEFAULT_CADENCE, PRODUCTION_CADENCES, UTILITY_UPGRADES, isBelt, isConveyor, isLineType,
+  UTILITY_UPGRADES, isBelt, isConveyor, isLineType, ALTERNATE_RECIPES, CLOCK, isClockable, maxClock, perMinute,
   isComponentMachine,
 } from '@silicon-empire/game-data';
 import {
-  MERGER_INPUTS, ROUTER_SIDES, batchTicks, filterSlots, checkRoute, layoutAt, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkAlternateRecipe, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
+  MERGER_INPUTS, ROUTER_SIDES, alternateUnlocked, batchTicks, filterSlots, checkRoute, layoutAt, machineRecipe, rampedLineCost, lineRamps, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   machineRecipe, parcelPrice, productionStatus, rejectionFor, unitsPerMinute, upgradeCost, roomOfMachine, routerLinks,
   buildCost, holdCapacity, solarPercent, regionalMaterialPercent, scarceItems, upgradeUnlocked,
@@ -16,10 +16,10 @@ import { MACHINE_ART } from '../art/machines';
 import { buildsUpstairs, floorOf, isBuildTool } from '../game/controls';
 import { useI18n } from '../i18n';
 import { MilestoneParts } from './ProgressionPanel';
-import { AnalysisProgress, ResearchParts } from './ResearchPanel';
+import { AnalysisProgress, RecipeSummary, ResearchParts } from './ResearchPanel';
 import { ShippingDetails } from './SalesPanel';
 import { Icon, gameTime } from './shared';
-import type { ItemType, LineType, ProductModel, ProductionCadence, SupplierId, TransportMode } from '@silicon-empire/game-data';
+import type { ComponentMachine, ItemType, LineType, ProductModel, Recipe, SupplierId, TransportMode } from '@silicon-empire/game-data';
 import type { Inventory, Machine, MergerInput, Place, Placement, RouterSide, World } from '@silicon-empire/simulation';
 import type { Tool, WorkshopControls } from '../game/controls';
 
@@ -240,7 +240,7 @@ function PowerDetails({ world, machine, controls }: { world: World; machine: Mac
 function ProductionDetails({ world, machine, controls }: { world: World; machine: Machine; controls: WorkshopControls }) {
   const { t, locale } = useI18n();
   const model = machine.model ?? 'office';
-  const recipe = machineRecipe(world, machine);
+  const recipe = machineRecipe(world, { ...machine, model });
   if (!recipe) return null;
   const options = PRODUCT_MODELS.filter(option => modelUnlocked(world.progress, option) && (option !== 'custom' || world.design))
     .map(value => ({ value, error: checkProductModel(world, machine, value) }));
@@ -351,6 +351,9 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
       </dl>
       {every !== null && <p className="placement-status">{t.production.rejectRate(every)}</p>}
       <UpgradeButton world={world} machine={machine} controls={controls} />
+      <RateDetails machine={machine} controls={controls} recipe={recipe} />
+      {isClockable(machine.type) && <ClockForm world={world} machine={machine} controls={controls} />}
+      {isComponentMachine(machine.type) && <RecipeChoice world={world} machine={machine} type={machine.type} controls={controls} />}
       <h4 className="inspector-subtitle">{t.production.recipe}</h4>
       {machine.type === 'packager' && <p className="placement-status">{t.production.packagerInputs}</p>}
       <ul className="stock-list" aria-label={t.production.recipe}>
@@ -363,6 +366,80 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
         ))}
       </ul>
     </>
+  );
+}
+
+/** Nominal rate of a machine (level, clock, purity) beside what it really finished over the last minute. */
+function RateDetails({ machine, controls, recipe }: { machine: Machine; controls: WorkshopControls; recipe: Recipe }) {
+  const { t, number } = useI18n();
+  const nominal = perMinute(1, batchTicks(recipe, machine));
+  const measured = controls.measuredRate(machine.id);
+  const rate = (value: number) => t.cadence.perMinute(number(value, 1));
+  return (
+    <dl className="machine-stats rate-stats" aria-label={t.cadence.nominal}>
+      <div><dt>{t.cadence.nominal}</dt><dd>{rate(nominal)} {t.items[recipe.output]}</dd></div>
+      <div><dt>{t.cadence.measured}</dt><dd>{measured === null ? t.cadence.measuring : rate(measured)}</dd></div>
+      {(Object.entries(recipe.inputs) as [ItemType, number][]).map(([item, count]) => (
+        <div key={item}><dt>{t.items[item]}</dt><dd>−{rate(nominal * count)}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+/** Clock speed slider and cadence modules. */
+function ClockForm({ world, machine, controls }: { world: World; machine: Machine; controls: WorkshopControls }) {
+  const { t, money } = useI18n();
+  const modules = machine.modules ?? 0;
+  const ceiling = maxClock(modules);
+  const [draft, setDraft] = useState<number | null>(null);
+  const clock = draft ?? machine.clock ?? CLOCK.base;
+  const apply = () => {
+    if (draft !== null && draft !== (machine.clock ?? CLOCK.base)) controls.setClock(machine.id, draft);
+    setDraft(null);
+  };
+  return (
+    <form className="order-form clock-form" onSubmit={event => { event.preventDefault(); apply(); }}>
+      <label>
+        <span>{t.cadence.clock} · {clock}&#8201;% · {t.cadence.power(powerUse({ ...machine, clock }))}</span>
+        <input
+          type="range" min={CLOCK.min} max={ceiling} step={1} value={clock}
+          aria-label={t.cadence.clock}
+          onChange={event => setDraft(Number(event.target.value))}
+          onPointerUp={apply} onKeyUp={apply} onBlur={apply}
+        />
+      </label>
+      <p className="order-hint">{t.cadence.ceiling(ceiling)} · {t.cadence.clockHint}</p>
+      <div className="clock-modules">
+        <span>{t.cadence.modules} : {t.cadence.moduleCount(modules, CLOCK.maxModules)}</span>
+        <button
+          type="button" className="button" disabled={modules >= CLOCK.maxModules || world.capitalCents < CLOCK.moduleCents}
+          onClick={() => controls.setModules(machine.id, modules + 1)}
+        >
+          {t.cadence.addModule(money(CLOCK.moduleCents))}
+        </button>
+        <button type="button" className="button" disabled={modules === 0} onClick={() => controls.setModules(machine.id, modules - 1)}>
+          {t.cadence.removeModule(money(CLOCK.moduleCents))}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Standard or alternative recipe of a component machine. */
+function RecipeChoice({ world, machine, type, controls }: { world: World; machine: Machine; type: ComponentMachine; controls: WorkshopControls }) {
+  const { t } = useI18n();
+  if (!alternateUnlocked(world.progress, world.research, type)) return <p className="placement-status">{t.cadence.alternateLocked}</p>;
+  return (
+    <div className="order-form">
+      <label>
+        <span>{t.cadence.recipe}</span>
+        <select value={machine.alternate ? 'alternate' : 'standard'} onChange={event => controls.setRecipe(machine.id, event.target.value === 'alternate')}>
+          <option value="standard">{t.cadence.standard}</option>
+          <option value="alternate">{t.cadence.alternate(t.cadence.names[type])}</option>
+        </select>
+      </label>
+      <RecipeSummary recipe={ALTERNATE_RECIPES[type]} />
+    </div>
   );
 }
 
@@ -392,7 +469,8 @@ function LinePreview({ world, line, tool, elevated }: {
   const floor = floorOf(tool);
   const type: LineType = isBuildTool(tool) && isLineType(tool) ? tool : 'conveyor';
   const error = floor ? checkFloor(world, line, floor) : checkLine(world, line, type, elevated);
-  const cost = floor ? floorCost(world, line, floor) : lineCost(world, line, type, elevated);
+  const cost = floor ? floorCost(world, line, floor) : elevated ? rampedLineCost(world, line, type) : lineCost(world, line, type, elevated);
+  const ramps = !floor && elevated ? lineRamps(world, line) : null;
   const { t, money } = useI18n();
   return (
     <div className="inspector-detail">
@@ -404,6 +482,7 @@ function LinePreview({ world, line, tool, elevated }: {
       <p className={error ? 'placement-status text-error' : 'placement-status'}>
         {error ? t.errors[error] : t.inspector.lineRelease}
       </p>
+      {ramps && (ramps.up || ramps.down) && <p className="placement-status">{t.cadence.ramps}</p>}
     </div>
   );
 }

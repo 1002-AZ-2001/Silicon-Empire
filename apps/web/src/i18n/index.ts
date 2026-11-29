@@ -127,6 +127,8 @@ export interface Translator {
   /** Name of a currency in the language, for the selector. */
   currencyName(currency: Currency): string;
   date(timestamp: number): string;
+  /** A quantity with at most `digits` decimals, formatted for the language. */
+  number(value: number, digits?: number): string;
 }
 
 const translators = new Map<string, Translator>();
@@ -145,6 +147,7 @@ export function translator(locale: Locale, currency: Currency = defaultCurrency(
     });
     const names = new Intl.DisplayNames([TAGS[locale]], { type: 'currency' });
     const dates = new Intl.DateTimeFormat(TAGS[locale], { dateStyle: 'medium', timeStyle: 'short' });
+    const numbers = [0, 1, 2].map(digits => new Intl.NumberFormat(TAGS[locale], { maximumFractionDigits: digits }));
     cached = {
       locale,
       currency,
@@ -152,6 +155,7 @@ export function translator(locale: Locale, currency: Currency = defaultCurrency(
       money: cents => format.format(convert(cents, currency)),
       currencyName: code => names.of(code) ?? code,
       date: timestamp => dates.format(timestamp),
+      number: (value, digits = 0) => (numbers[digits] ?? numbers[0]!).format(value),
     };
     translators.set(key, cached);
   }

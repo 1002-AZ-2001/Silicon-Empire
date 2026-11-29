@@ -77,6 +77,25 @@ export const RESEARCH: Readonly<Record<ResearchId, Research>> = {
   },
 };
 
+/**
+ * Prototype analysis, repeatable at the laboratory: each analysis offers two alternative recipes still
+ * locked, and the player keeps one. The parts grow by `step` with every prototype already analysed.
+ * Careers analyse circuit boards, classic workshops tested office PCs; sandboxes have every alternative.
+ */
+export const PROTOTYPE = 'prototype' as const;
+export type ProjectId = ResearchId | typeof PROTOTYPE;
+export const PROTOTYPES = {
+  ticks: 1_200,
+  career: { item: 'circuit-board', base: 2, step: 1 },
+  classic: { item: 'pc-office-tested', base: 10, step: 5 },
+} as const satisfies { ticks: number; career: PrototypeCost; classic: PrototypeCost };
+
+interface PrototypeCost {
+  readonly item: ItemType;
+  readonly base: number;
+  readonly step: number;
+}
+
 /** Mk2 runs batches this many times faster. Upgrading is paid once per machine. */
 export const MK2 = {
   speed: 2,
