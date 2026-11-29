@@ -20,6 +20,7 @@ import receiving from './receiving.png';
 import shipping from './shipping.png';
 import sofa from './sofa.png';
 import splitter from './splitter.png';
+import smartSplitter from './smart-splitter.png';
 import storage from './storage.png';
 import tester from './tester.png';
 import wall from './wall.png';
@@ -50,7 +51,7 @@ export const MACHINE_ART: Record<MachineType, string> = {
   'grid-connection': gridConnection, generator, workstation, plant,
   'ram-fab': ramFab, 'cpu-fab': cpuFab, 'gpu-fab': gpuFab, 'tunnel-entrance': tunnelEntrance, 'tunnel-exit': tunnelExit,
   'ramp-up': rampUp, 'ramp-down': rampDown, 'solar-panel': solarPanel, battery, ups,
-  extractor, 'copper-mill': copperMill, kiln, 'ferrite-furnace': ferriteFurnace,
+  extractor, 'copper-mill': copperMill, kiln, 'ferrite-furnace': ferriteFurnace, 'smart-splitter': smartSplitter,
 };
 export { default as CABLE_ART } from './cable.png';
 import conveyorBelt from './conveyor-belt.png';

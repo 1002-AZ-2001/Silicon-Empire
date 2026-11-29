@@ -1227,3 +1227,7 @@ kbd {
 .planner-issue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 4px; }
 .planner-issue p { display: grid; gap: 2px; margin: 0; }
 .planner-issue small { color: var(--muted); }
+
+/* v0.29.0: smart splitter rules. */
+.smart-rule { display: grid; gap: 4px; margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; }
+.smart-rule legend { padding: 0 4px; color: var(--muted); font-size: .76rem; }

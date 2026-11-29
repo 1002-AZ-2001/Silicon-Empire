@@ -9,6 +9,7 @@ import type { MilestoneId } from './progression';
  */
 export const RESEARCH_IDS = [
   'assembly-mk2', 'testing-mk2', 'packaging-mk2', 'dock-expansion', 'express-belts', 'yield-control', 'advanced-automation',
+  'smart-routing',
 ] as const;
 export type ResearchId = (typeof RESEARCH_IDS)[number];
 
@@ -74,6 +75,13 @@ export const RESEARCH: Readonly<Record<ResearchId, Research>> = {
     ticks: 3_000,
     requires: { research: ['packaging-mk2'] },
     effect: { kind: 'mk3' },
+  },
+  /** Smart splitter (v0.29.0). */
+  'smart-routing': {
+    cost: { 'pc-office-tested': 15 },
+    ticks: 1_500,
+    requires: { milestones: ['flow-control'] },
+    effect: { kind: 'machine', machine: 'smart-splitter' },
   },
 };
 

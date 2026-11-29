@@ -1,17 +1,17 @@
-import { ITEM_TYPES, PRODUCTION } from '@silicon-empire/game-data';
-import type { ItemType, Recipe } from '@silicon-empire/game-data';
+import { ITEM_TYPES, inputBatches } from '@silicon-empire/game-data';
+import type { ItemType, MachineLevel, Recipe } from '@silicon-empire/game-data';
 
 /** Unit counts by item type. Only positive counts are stored. */
 export type Inventory = Readonly<Partial<Record<ItemType, number>>>;
 
-/** Units of this ingredient a production machine can still accept. */
-export function inputRoom(recipe: Recipe, stock: Inventory, item: ItemType): number {
+/** Units of `item` an input buffer still takes; upgraded machines hold more batches. */
+export function inputRoom(recipe: Recipe, stock: Inventory, item: ItemType, level: MachineLevel = 1): number {
   const perBatch = recipe.inputs[item] ?? 0;
-  return perBatch * PRODUCTION.inputBatches - (stock[item] ?? 0);
+  return perBatch * inputBatches(level) - (stock[item] ?? 0);
 }
 
-export function fitsInputStock(recipe: Recipe, stock: Inventory): boolean {
-  return ITEM_TYPES.every(item => inputRoom(recipe, stock, item) >= 0);
+export function fitsInputStock(recipe: Recipe, stock: Inventory, level: MachineLevel = 1): boolean {
+  return ITEM_TYPES.every(item => inputRoom(recipe, stock, item, level) >= 0);
 }
 
 export function inventoryTotal(inventory: Inventory): number {

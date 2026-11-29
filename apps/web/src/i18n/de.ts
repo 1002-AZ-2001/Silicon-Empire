@@ -48,6 +48,7 @@ export const de: Messages = {
     'copper-mill': { name: 'Kupferhütte', short: 'Cu-Hütte' },
     kiln: { name: 'Keramikofen', short: 'Ofen' },
     'ferrite-furnace': { name: 'Ferritofen', short: 'Ferrit' },
+    'smart-splitter': { name: 'Intelligenter Verteiler', short: 'Int. Verteiler' },
   },
   items: {
     'cpu-8c': 'Prozessor K8 mit 8 Kernen',
@@ -330,6 +331,10 @@ export const de: Messages = {
     'invalid-clock': 'Takt außerhalb der Grenzen: mindestens 10 %, 100 % plus 50 Punkte je Modul.',
     'recipe-locked': 'Alternativrezept, im Labor freizuschalten.',
     'not-offered': 'Der letzte Prototyp bietet dieses Rezept nicht an.',
+    'nothing-to-take': 'Nicht genug Teile dieser Art in der Maschine.',
+    'no-room': 'Kein Wareneingang und kein Lager des Standorts hat Platz.',
+    'not-refundable': 'Nur im Shop gekaufte Teile können zurückverkauft werden.',
+    'invalid-rules': 'Ungültige Regeln: ein Teil darf nur an einem Ausgang stehen, ein „Teile“-Ausgang listet 1 bis 4.',
     'no-deposit': 'Setzen Sie die Förderanlage genau auf eine Lagerstätte.',
     locked: 'Dies ist noch nicht freigeschaltet.',
     unique: 'Die Werkstatt hat bereits eine Zentrale.',
@@ -912,6 +917,21 @@ export const de: Messages = {
     open: 'Offen',
     locked: 'Später',
   },
+  stockTools: {
+    title: 'Aus der Maschine nehmen',
+    count: 'Menge',
+    recover: 'Zurückholen',
+    sell: (price: string) => `Zurückverkaufen · +${price}`,
+    hint: 'Zurückholen schickt die Teile zum ersten Wareneingang oder Lager des Standorts mit Platz. Zurückverkaufen erstattet 80 % des Shoppreises (nur gekaufte Teile).',
+  },
+  smart: {
+    title: 'Ausgangsregeln',
+    modes: { items: 'Gewählte Teile', any: 'Alles', rest: 'Alles andere', overflow: 'Überlauf', none: 'Nichts' },
+    item: (slot: number) => `Teil ${slot}`,
+    noItem: '—',
+    hint: 'Alles andere: Teile, die kein Ausgang listet. Überlauf: nur wenn die anderen Ausgänge sie nicht nehmen können.',
+  },
+  replace: { note: (count: number) => `Ersetzt ${count} Förderband${count > 1 ? 'er' : ''} (zur Hälfte erstattet, Teile darauf gehen verloren).` },
   chips: {
     title: 'Eigene Chips in PCs',
     intro: 'Ersetzen Sie den gekauften Prozessor, die Grafikkarte oder den Speicher in allem, was Ihre Montageplätze bauen, durch eigene Chips. Der Montageplatz darf keine ersetzten Teile enthalten.',
@@ -1040,6 +1060,7 @@ export const de: Messages = {
       'yield-control': 'Qualitätsbeherrschung',
       'advanced-automation': 'Fortgeschrittene Automatisierung',
       prototype: 'Prototyp',
+      'smart-routing': 'Intelligente Verteilung',
     },
   },
   updates: {

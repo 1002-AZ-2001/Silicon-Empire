@@ -23,7 +23,7 @@ export type ToolCategory = (typeof TOOL_CATEGORIES)[number];
 /** Category of each building, and its order inside the category. */
 const MACHINE_CATEGORIES: Record<ToolCategory, readonly MachineType[]> = {
   logistics: [
-    'storage', 'receiving', 'conveyor', 'splitter', 'merger', 'shipping', 'warehouse', 'conveyor-fast', 'conveyor-express',
+    'storage', 'receiving', 'conveyor', 'splitter', 'smart-splitter', 'merger', 'shipping', 'warehouse', 'conveyor-fast', 'conveyor-express',
     'tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down',
   ],
   production: [

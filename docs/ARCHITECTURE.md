@@ -65,6 +65,12 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Tampons, retrait, répartiteur intelligent et remplacement (v0.29.0)
+
+- Données : `PRODUCTION.buffer` par niveau, `inputBatches(level)`, `outputCapacity(level)` ; `inputRoom`/`fitsInputStock` prennent le niveau de la machine. `BUYBACK_PERCENT`. `smart-splitter`, `isSplitter`, `SMART_MODES`, `SMART_ITEMS_PER_OUTPUT` ; recherche `smart-routing`, licence `automation`.
+- Monde : commande `take-out` (vers le premier `receiving`/`storage`/`warehouse` du terrain qui a la place, ou revente avec `ledger.refunded`, limitée aux unités achetées ; `buybackValue`, `refundedCents` entrent dans le plafond de capital). `Machine.rules` (trois `SmartRule`) et commande `set-rules` (`validSmartRules`). `smartOutput` choisit la sortie : règles correspondantes à tour de rôle, puis trop-plein. `conveyorsReplacedBy` : `checkBuild` et `build` démolissent d’abord les convoyeurs au sol sous l’emprise (`demolish-many`), en une seule commande.
+- Format v29 : `rules`, `ledger.refunded`.
+
 ## Cadence, alternatives, planificateur et liaisons (v0.28.0)
 
 - Données : `CLOCK`, `maxClock`, `clockPowerPercent` (racine carrée, identique sur tous les moteurs), `isClockable`, `ALTERNATE_RECIPES` (une par `ComponentMachine`), `REFINERS`, `PROTOTYPE`/`PROTOTYPES`, `perMinute`, `TICKS_PER_MINUTE`. `recipeOf(…, ore, alternate)`. Deuxième (troisième) port d’entrée des machines à plusieurs ingrédients.

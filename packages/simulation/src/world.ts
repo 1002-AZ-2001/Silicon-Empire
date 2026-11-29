@@ -1,14 +1,14 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  CLOCK, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  BUYBACK_PERCENT, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ProjectId,
-  ComponentMachine, SupplierId, CampaignSize, Deposit, MarketId, OreType, PlotId, Purity,
+  ComponentMachine, SmartMode, SupplierId, CampaignSize, Deposit, MarketId, OreType, PlotId, Purity,
 } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
 import type { Inventory } from './inventory';
-import { chipsOf, createCareerProgress, createProgress, eraOf, milestoneAvailable, modelUnlocked, orderableItems, unlockedMachines } from './progress';
+import { chipsOf, createCareerProgress, createProgress, eraOf, machineRecipe, milestoneAvailable, modelUnlocked, orderableItems, unlockedMachines } from './progress';
 import type { Progress } from './progress';
 import { activeCampaign, activeEvents } from './competition';
 import { NO_RESEARCH, alternateUnlocked, capacityOf, holdCapacity, researchAvailable, researchMachines, upgradeUnlocked } from './research';
@@ -49,6 +49,12 @@ export const ROUTER_SIDES = ['left', 'front', 'right'] as const;
 export type RouterSide = (typeof ROUTER_SIDES)[number];
 
 /** Sends every unit of one component to one splitter output; other units share the remaining outputs. */
+/** Rule of one output of a smart splitter; `items` only with the `items` mode. */
+export interface SmartRule {
+  readonly mode: SmartMode;
+  readonly items?: readonly ItemType[];
+}
+
 export interface RouterFilter {
   readonly item: ItemType;
   readonly output: RouterSide;
@@ -68,6 +74,8 @@ export interface Machine extends Placement {
   readonly paidCents: number;
   /** Splitters only: one filter per level, each for a different component. */
   readonly filters?: readonly RouterFilter[];
+  /** Smart splitters: the rule of the left, front and right outputs. Absent: every output takes any unit. */
+  readonly rules?: readonly [SmartRule, SmartRule, SmartRule];
   /** Mergers from Mk2: the input served first whenever it has a unit. */
   readonly priority?: MergerInput;
   /** Extractors: ore and purity of the deposit they stand on. */
@@ -121,6 +129,8 @@ export interface Ledger {
   readonly consumed: Inventory;
   /** Units delivered to the headquarters for milestones. */
   readonly delivered: Inventory;
+  /** Bought units taken out of a machine and sold back to the supplier (v0.29.0). */
+  readonly refunded?: Inventory;
 }
 
 /** State of a production machine. Its input buffer is its entry in `stocks`. */
@@ -224,10 +234,13 @@ export type Command =
   /** Sets filter `slot` of a splitter (the next free slot adds one), or removes it with `null`. */
   | { readonly kind: 'configure'; readonly id: number; readonly filter: RouterFilter | null; readonly slot?: number }
   | { readonly kind: 'set-priority'; readonly id: number; readonly input: MergerInput | null }
+  | { readonly kind: 'set-rules'; readonly id: number; readonly rules: readonly [SmartRule, SmartRule, SmartRule] }
   | { readonly kind: 'set-product-model'; readonly id: number; readonly model: ProductModel }
   | { readonly kind: 'set-clock'; readonly id: number; readonly clock: number }
   | { readonly kind: 'set-modules'; readonly id: number; readonly modules: number }
   | { readonly kind: 'set-recipe'; readonly id: number; readonly alternate: boolean }
+  /** Takes units out of a machine's input buffer: to a dock or storage of the site with room, or sold back. */
+  | { readonly kind: 'take-out'; readonly id: number; readonly item: ItemType; readonly count: number; readonly mode: 'recover' | 'sell' }
   | { readonly kind: 'choose-alternate'; readonly machine: ComponentMachine }
   | { readonly kind: 'rotate'; readonly id: number }
   | { readonly kind: 'demolish'; readonly id: number }
@@ -241,8 +254,8 @@ export type Command =
 
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
-  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'configure', 'set-priority',
-  'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
+  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'configure', 'set-priority', 'set-rules',
+  'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'take-out', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
 
@@ -263,7 +276,7 @@ export type CommandError = BuildError | OrderError | ModelError | SaleError | De
   'missing-machine' | 'not-a-splitter' | 'milestone-unavailable' | 'deliveries-pending' |
   'research-unavailable' | 'not-upgradable' | 'missing-candidate' | 'missing-employee' | 'staff-full' | 'not-staffed' |
   'parcel-unavailable' | 'not-career' | 'specialty-chosen' | 'loan-unavailable' | 'tech-unavailable' | 'bankrupt' | 'era-unavailable' | 'region-unavailable' | 'subsidiary-invalid' |
-  'not-worn' | 'campaign-running' | 'not-clockable' | 'invalid-clock' | 'recipe-locked' | 'not-offered';
+  'not-worn' | 'campaign-running' | 'not-clockable' | 'invalid-clock' | 'recipe-locked' | 'not-offered' | 'nothing-to-take' | 'no-room' | 'not-refundable' | 'invalid-rules';
 
 export type CommandResult =
   | { readonly ok: true; readonly world: World; readonly machine: Machine | null }
@@ -442,6 +455,12 @@ export function depositAt(world: Pick<World, 'plot' | 'region'>, tile: Tile): De
 
 export function checkBuild(world: World, placement: Placement): BuildError | null {
   if (!machineUnlocked(world, placement.type)) return 'locked';
+  // A building set over ground conveyors replaces them: it is checked as if they were demolished.
+  const replaced = conveyorsReplacedBy(world, placement);
+  if (replaced.length > 0) {
+    const cleared = applyCommand(world, { kind: 'demolish-many', ids: replaced.map(machine => machine.id) });
+    return cleared.ok ? checkBuild(cleared.world, placement) : 'occupied';
+  }
   if (placement.type === 'extractor' && !depositAt(world, placement)) return 'no-deposit';
   const elevatedError = checkElevated(world, placement);
   if (elevatedError) return elevatedError;
@@ -451,6 +470,16 @@ export function checkBuild(world: World, placement: Placement): BuildError | nul
   if (world.capitalCents < buildCost(placement)) return 'insufficient-funds';
   if (world.nextMachineId >= Number.MAX_SAFE_INTEGER) return 'id-limit';
   return null;
+}
+
+/**
+ * Ground conveyors a building would replace (v0.29.0): those under its footprint, when it is not itself
+ * a conveyor line. They are demolished as usual (refund, units on them lost) before it is built.
+ */
+export function conveyorsReplacedBy(world: Pick<World, 'machines'>, placement: Placement): Machine[] {
+  if (isBelt(placement.type) || placement.elevated) return [];
+  const footprint = footprintOf(placement);
+  return world.machines.filter(machine => isConveyor(machine.type) && !machine.elevated && footprintsIntersect(footprintOf(machine), footprint));
 }
 
 export function demolitionRefund(machine: Machine): number {
@@ -712,8 +741,42 @@ export function checkProductModel(world: World, machine: Machine, model: Product
   if (!modelUnlocked(world.progress, model)) return 'locked';
   if ((machine.model ?? 'office') === model) return null;
   if (world.production[machine.id]) return 'production-busy';
-  if (!fitsInputStock(recipe, world.stocks[machine.id] ?? {})) return 'incompatible-inputs';
+  if (!fitsInputStock(recipe, world.stocks[machine.id] ?? {}, machine.level)) return 'incompatible-inputs';
   return null;
+}
+
+/**
+ * Smart splitter rules: three outputs, a known mode each; listed items only with `items`, one to
+ * `SMART_ITEMS_PER_OUTPUT` distinct items, and an item listed on one output only.
+ */
+export function validSmartRules(rules: readonly SmartRule[]): boolean {
+  if (rules.length !== 3) return false;
+  const listed = new Set<ItemType>();
+  return rules.every(rule => {
+    if (!SMART_MODES.includes(rule.mode)) return false;
+    if (rule.mode !== 'items') return rule.items === undefined;
+    const items = rule.items ?? [];
+    if (items.length < 1 || items.length > SMART_ITEMS_PER_OUTPUT) return false;
+    return items.every(item => {
+      if (!ITEM_TYPES.includes(item) || listed.has(item)) return false;
+      listed.add(item);
+      return true;
+    });
+  });
+}
+
+/** Buildings that take back units removed from a machine, first one with room in id order. */
+const RECOVERY_STORES: readonly MachineType[] = ['receiving', 'storage', 'warehouse'];
+
+/** Money paid back for `count` bought units, or null for an item the shop does not sell. */
+export function buybackValue(item: ItemType, count: number): number | null {
+  const price = ITEMS[item].unitCostCents;
+  return price === null ? null : Math.floor(price * count * BUYBACK_PERCENT / 100);
+}
+
+/** Money paid back so far for units sold back. */
+export function refundedCents(ledger: Ledger): number {
+  return (Object.entries(ledger.refunded ?? {}) as [ItemType, number][]).reduce((total, [item, count]) => total + (buybackValue(item, count) ?? 0), 0);
 }
 
 function replaceMachine(world: World, machine: Machine): World {
@@ -799,7 +862,7 @@ export function checkHouseChips(world: World, chips: readonly HouseChip[]): Comm
   if (chips.length > 0 && !(career.technologies.includes('semiconductors') && career.technologies.includes('computers'))) return 'locked';
   for (const machine of world.machines) {
     const recipe = machine.type === 'assembler' && recipeOf(machine.type, machine.model, world.design, career.era, chips);
-    if (recipe && !fitsInputStock(recipe, world.stocks[machine.id] ?? {})) return 'incompatible-inputs';
+    if (recipe && !fitsInputStock(recipe, world.stocks[machine.id] ?? {}, machine.level)) return 'incompatible-inputs';
   }
   return null;
 }
@@ -837,7 +900,7 @@ export function checkEra(world: World, era: EraId): CommandError | null {
   if (world.capitalCents < retoolCost(career, era)) return 'insufficient-funds';
   for (const machine of world.machines) {
     const recipe = machine.type === 'assembler' && recipeOf(machine.type, machine.model, world.design, era);
-    if (recipe && !fitsInputStock(recipe, world.stocks[machine.id] ?? {})) return 'incompatible-inputs';
+    if (recipe && !fitsInputStock(recipe, world.stocks[machine.id] ?? {}, machine.level)) return 'incompatible-inputs';
   }
   return null;
 }
@@ -990,7 +1053,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
     for (const machine of world.machines) {
       if (machine.model !== 'custom') continue;
       const recipe = recipeOf(machine.type, machine.model, design);
-      if (recipe && !fitsInputStock(recipe, world.stocks[machine.id] ?? {})) {
+      if (recipe && !fitsInputStock(recipe, world.stocks[machine.id] ?? {}, machine.level)) {
         return { ok: false, reason: 'incompatible-inputs' };
       }
     }
@@ -1232,6 +1295,11 @@ export function applyCommand(world: World, command: Command): CommandResult {
   if (command.kind === 'build') {
     const reason = checkBuild(world, command);
     if (reason) return { ok: false, reason };
+    const replaced = conveyorsReplacedBy(world, command);
+    if (replaced.length > 0) {
+      const cleared = applyCommand(world, { kind: 'demolish-many', ids: replaced.map(machine => machine.id) });
+      return cleared.ok ? applyCommand(cleared.world, command) : cleared;
+    }
     const { type, rotation, x, y } = command;
     const deposit = type === 'extractor' ? depositAt(world, command) : undefined;
     const machine: Machine = {
@@ -1317,10 +1385,42 @@ export function applyCommand(world: World, command: Command): CommandResult {
     // Like a model switch: the stock must suit the new recipe and no batch may be running.
     if (world.production[machine.id]) return { ok: false, reason: 'production-busy' };
     const recipe = recipeOf(machine.type, undefined, null, 'modern', [], undefined, command.alternate);
-    if (!recipe || !fitsInputStock(recipe, world.stocks[machine.id] ?? {})) return { ok: false, reason: 'incompatible-inputs' };
+    if (!recipe || !fitsInputStock(recipe, world.stocks[machine.id] ?? {}, machine.level)) return { ok: false, reason: 'incompatible-inputs' };
     const configured: Machine = command.alternate ? { ...machine, alternate: true } : { ...machine };
     if (!command.alternate) delete (configured as { alternate?: true }).alternate;
     return { ok: true, machine: configured, world: replaceMachine(world, configured) };
+  }
+
+  if (command.kind === 'set-rules') {
+    if (machine.type !== 'smart-splitter') return { ok: false, reason: 'not-a-splitter' };
+    if (!validSmartRules(command.rules)) return { ok: false, reason: 'invalid-rules' };
+    const [left, front, right] = command.rules.map(rule => rule.mode === 'items' ? { mode: rule.mode, items: [...rule.items ?? []] } : { mode: rule.mode });
+    const configured: Machine = { ...machine, rules: [left!, front!, right!] };
+    // The default rules (any unit on every output) need no field.
+    if (command.rules.every(rule => rule.mode === 'any')) delete (configured as { rules?: Machine['rules'] }).rules;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
+  }
+
+  if (command.kind === 'take-out') {
+    const stock = world.stocks[machine.id] ?? {};
+    const { item, count } = command;
+    if (!machineRecipe(world, machine) || !Number.isSafeInteger(count) || count < 1 || (stock[item] ?? 0) < count) {
+      return { ok: false, reason: 'nothing-to-take' };
+    }
+    const remaining = addItems(stock, item, -count);
+    const stocks: Record<string, Inventory> = { ...world.stocks, [machine.id]: remaining };
+    if (inventoryTotal(remaining) === 0) delete stocks[machine.id];
+    if (command.mode === 'sell') {
+      const value = buybackValue(item, count);
+      // Only bought units go back to the supplier, at a share of the catalogue price.
+      const refunded = addItems(world.ledger.refunded ?? {}, item, count);
+      if (value === null || (refunded[item] ?? 0) > (world.ledger.purchased[item] ?? 0)) return { ok: false, reason: 'not-refundable' };
+      return { ok: true, machine, world: { ...world, stocks, capitalCents: world.capitalCents + value, ledger: { ...world.ledger, refunded } } };
+    }
+    const store = world.machines.find(candidate => RECOVERY_STORES.includes(candidate.type) &&
+      holdCapacity(world.progress, world.research, candidate) - inventoryTotal(stocks[candidate.id] ?? {}) >= count);
+    if (!store) return { ok: false, reason: 'no-room' };
+    return { ok: true, machine, world: { ...world, stocks: { ...stocks, [store.id]: addItems(stocks[store.id] ?? {}, item, count) } } };
   }
 
   if (command.kind === 'set-restock') {

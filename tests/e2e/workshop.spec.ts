@@ -445,6 +445,65 @@ test('règle une presse sur sa recette alternative, la diagnostique, mesure son 
   await expect(machine.getByRole('combobox', { name: 'Recette' })).toHaveValue('alternate');
 });
 
+test('pose un répartiteur intelligent à la place d’un convoyeur, règle ses sorties et retire des objets d’une machine', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Tri malin');
+  const speed = page.getByRole('group', { name: 'Vitesse de simulation' });
+  await speed.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: /^Convoyeur/ }).first().click();
+  const a = await tileAtCenterZoom(page, 30, 36);
+  const b = await tileAtCenterZoom(page, 30, 32);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(equipment(page)).toHaveText('5');
+  await page.getByRole('button', { name: /^Rép\. intelligent/ }).click();
+  await tileAtCenterZoom(page, 30, 34).then(point => page.mouse.move(point.x, point.y));
+  await expect(inspector(page)).toContainText('Remplace 1 convoyeur');
+  await clickTile(page, 30, 34);
+  await expect(equipment(page)).toHaveText('5');
+  await page.keyboard.press('i');
+  await clickTile(page, 30, 34);
+  await expect(inspector(page).getByRole('heading', { name: 'Répartiteur intelligent' })).toBeVisible();
+  const rules = inspector(page).locator('.smart-rules');
+  await rules.getByRole('combobox', { name: 'Sortie gauche', exact: true }).selectOption('items');
+  await rules.getByRole('combobox', { name: 'Sortie gauche · Objet 1' }).selectOption('carton');
+  await rules.getByRole('combobox', { name: 'Sortie avant', exact: true }).selectOption('rest');
+  await rules.getByRole('combobox', { name: 'Sortie droite', exact: true }).selectOption('overflow');
+  await expect(rules.getByRole('combobox', { name: 'Sortie gauche · Objet 1' })).toHaveValue('carton');
+  await expect(rules.getByRole('combobox', { name: 'Sortie droite', exact: true })).toHaveValue('overflow');
+
+  await page.getByRole('button', { name: /^Four\b/ }).click();
+  await clickTile(page, 40, 30);
+  await page.getByRole('button', { name: /^Stockage/ }).click();
+  await clickTile(page, 44, 30);
+  await page.getByRole('button', { name: /^Réception/ }).click();
+  await clickTile(page, 39, 33);
+  await page.getByRole('button', { name: /^Convoyeur/ }).first().click();
+  await clickTile(page, 40, 32);
+  await page.getByRole('button', { name: 'Boutique', exact: true }).click();
+  const shop = page.getByRole('dialog', { name: 'Boutique de composants' });
+  await shop.getByRole('listitem', { name: 'Sable de quartz', exact: true }).getByRole('button', { name: 'Ajouter un lot' }).click();
+  await shop.getByRole('region', { name: 'Panier' }).getByRole('button', { name: /^Commander/ }).click();
+  await shop.getByRole('button', { name: 'Fermer' }).click();
+  await speed.getByRole('button', { name: '×5' }).click();
+  await page.keyboard.press('i');
+  await clickTile(page, 40, 30);
+  // Mk1 buffers hold four batches: eight sand for two per batch.
+  await expect(inspector(page).getByRole('list', { name: 'Recette' })).toContainText('8 / 8', { timeout: 20_000 });
+  await speed.getByRole('button', { name: 'Pause' }).click();
+  const tools = inspector(page).locator('form', { has: page.getByRole('heading', { name: 'Retirer de la machine' }) });
+  await tools.getByLabel('Quantité').fill('5');
+  await tools.getByRole('button', { name: 'Récupérer' }).click();
+  await expect(inspector(page).getByRole('list', { name: 'Recette' })).toContainText('3 / 8');
+  const before = await capital(page).innerText();
+  await tools.getByLabel('Quantité').fill('3');
+  await tools.getByRole('button', { name: /^Revendre/ }).click();
+  await expect(capital(page)).not.toHaveText(before);
+  await expect(inspector(page).getByRole('heading', { name: 'Retirer de la machine' })).toBeHidden();
+});
+
 test('passe de la ville à l’usine par le fil de navigation ou le terrain', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Navigation');
@@ -996,7 +1055,7 @@ test('reprend un contrôle professionnel et stocke séparément le PC conforme e
   await clickTile(page, 31, 32);
   await expect(inspector(page).getByLabel('Modèle de PC')).toHaveValue('professional');
   await expect(inspector(page)).toContainText('Est · raccordée');
-  await expect(inspector(page)).toContainText('PC professionnel conforme · 1 / 2');
+  await expect(inspector(page)).toContainText('PC professionnel conforme · 1 / 4');
   const clock = page.getByRole('group', { name: 'Vitesse de simulation' });
   await clock.getByRole('button', { name: '×5' }).click();
 

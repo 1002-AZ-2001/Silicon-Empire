@@ -17,7 +17,7 @@ L’image compile le jeu avec les dépendances verrouillées et le sert via Cadd
 
 ## Sauvegardes et changement d’adresse
 
-IndexedDB rattache les ateliers à l’origine du site et au profil du navigateur. Pour changer de domaine, de port ou passer de HTTP à HTTPS, enregistrer l’atelier puis l’exporter en JSON depuis le menu principal. À la nouvelle adresse, **Importer une sauvegarde** crée une copie indépendante. La même procédure fonctionne entre le navigateur et le jeu installé. Le menu accepte les sauvegardes des formats v1 à v28 dans la limite de 10 Mio par fichier.
+IndexedDB rattache les ateliers à l’origine du site et au profil du navigateur. Pour changer de domaine, de port ou passer de HTTP à HTTPS, enregistrer l’atelier puis l’exporter en JSON depuis le menu principal. À la nouvelle adresse, **Importer une sauvegarde** crée une copie indépendante. La même procédure fonctionne entre le navigateur et le jeu installé. Le menu accepte les sauvegardes des formats v1 à v29 dans la limite de 10 Mio par fichier.
 
 ## Application de bureau
 

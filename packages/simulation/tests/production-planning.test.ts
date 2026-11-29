@@ -47,7 +47,7 @@ describe('cadences, recettes et diagnostic de production', () => {
 
   it('refuse de changer de recette si le stock ne rentre plus dans la nouvelle', () => {
     const built = run(createWorld(), { kind: 'build', type: 'capacitor-press', x: 10, y: 10, rotation: 0 });
-    const stocked = { ...built, stocks: { 1: { 'ceramic-powder': 3 } } };
+    const stocked = { ...built, stocks: { 1: { 'ceramic-powder': 5 } } };
     expect(applyCommand(stocked, { kind: 'set-recipe', id: 1, alternate: true })).toEqual({
       ok: false, reason: 'incompatible-inputs',
     });

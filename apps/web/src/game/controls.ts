@@ -10,7 +10,7 @@ import { createStore } from 'zustand/vanilla';
 import type { Messages, Translator } from '../i18n';
 import type { ItemType, MachineType } from '@silicon-empire/game-data';
 import type {
-  Command, CommandResult, Company, LineTile, Machine, MergerInput, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
+  Command, CommandResult, Company, SmartRule, LineTile, Machine, MergerInput, Place, PurchaseLine, Rotation, Route, RouterFilter, SiteCommand, Simulation, Speed, SubsidiarySettings, Tile, World,
 } from '@silicon-empire/simulation';
 
 /** Shop cart: lots per component, all from one supplier. Kept while the shop is closed. */
@@ -292,6 +292,8 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   const setModules = (id: number, modules: number) => report(dispatch({ kind: 'set-modules', id, modules }));
   const setRecipe = (id: number, alternate: boolean) => report(dispatch({ kind: 'set-recipe', id, alternate }));
   const chooseAlternate = (machine: ComponentMachine) => report(dispatch({ kind: 'choose-alternate', machine }));
+  const setRules = (id: number, rules: readonly [SmartRule, SmartRule, SmartRule]) => report(dispatch({ kind: 'set-rules', id, rules }));
+  const takeOut = (id: number, item: ItemType, count: number, mode: 'recover' | 'sell') => report(dispatch({ kind: 'take-out', id, item, count, mode }));
   /** Selects a machine of the layout shown and centres the map on it. */
   function inspectMachine(id: number) {
     const machine = view().machines.find(candidate => candidate.id === id);
@@ -612,7 +614,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
 
   return {
     store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, launchCampaign, setPriority, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
-    setClock, setModules, setRecipe, chooseAlternate, measuredRate, inspectMachine,
+    setClock, setModules, setRecipe, chooseAlternate, measuredRate, inspectMachine, setRules, takeOut,
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,

@@ -53,6 +53,7 @@ export const fr = {
     'copper-mill': { name: 'Fonderie de cuivre', short: 'Fonderie Cu' },
     kiln: { name: 'Four à céramique', short: 'Four' },
     'ferrite-furnace': { name: 'Four à ferrite', short: 'Ferrite' },
+    'smart-splitter': { name: 'Répartiteur intelligent', short: 'Rép. intelligent' },
   } satisfies Record<MachineType, { name: string; short: string }> as Record<MachineType, { name: string; short: string }>,
   items: {
     'cpu-8c': 'Processeur 8 cœurs K8',
@@ -338,6 +339,10 @@ export const fr = {
     'invalid-clock': 'Cadence hors limites : 10 % au minimum, 100 % plus 50 points par module.',
     'recipe-locked': 'Recette alternative à débloquer au laboratoire.',
     'not-offered': 'Cette recette n’est pas proposée par le dernier prototype.',
+    'nothing-to-take': 'Pas assez d’objets de ce type dans la machine.',
+    'no-room': 'Aucun quai de réception ni stockage du site n’a la place.',
+    'not-refundable': 'Seuls les objets achetés à la boutique se revendent.',
+    'invalid-rules': 'Règles invalides : un objet ne peut être listé que sur une sortie, et une sortie « objets » en liste de 1 à 4.',
     'no-deposit': 'Posez l’extracteur exactement sur un gisement.',
     locked: 'Cet élément n’est pas encore débloqué.',
     unique: 'L’atelier a déjà une Direction.',
@@ -920,6 +925,21 @@ export const fr = {
     open: 'Ouverte',
     locked: 'À venir',
   },
+  stockTools: {
+    title: 'Retirer de la machine',
+    count: 'Quantité',
+    recover: 'Récupérer',
+    sell: (price: string) => `Revendre · +${price}`,
+    hint: 'Récupérer envoie les objets au premier quai de réception ou stockage du site qui a la place. Revendre rembourse 80 % du prix de la boutique (objets achetés seulement).',
+  },
+  smart: {
+    title: 'Règles des sorties',
+    modes: { items: 'Objets choisis', any: 'Tout', rest: 'Tout le reste', overflow: 'Trop-plein', none: 'Rien' },
+    item: (slot: number) => `Objet ${slot}`,
+    noItem: '—',
+    hint: 'Tout le reste : objets qu’aucune sortie ne liste. Trop-plein : seulement quand les autres sorties ne peuvent pas les prendre.',
+  },
+  replace: { note: (count: number) => `Remplace ${count} convoyeur${count > 1 ? 's' : ''} (remboursé${count > 1 ? 's' : ''} à moitié, objets dessus perdus).` },
   chips: {
     title: 'Puces maison dans les PC',
     intro: 'Remplacez le processeur, la carte graphique ou la mémoire achetés par vos propres puces dans tout ce que vos établis assemblent. L’établi doit être vide des pièces remplacées.',
@@ -1048,6 +1068,7 @@ export const fr = {
       'yield-control': 'Maîtrise de la qualité',
       'advanced-automation': 'Automatisation avancée',
       prototype: 'Prototype',
+      'smart-routing': 'Routage intelligent',
     },
   },
   updates: {

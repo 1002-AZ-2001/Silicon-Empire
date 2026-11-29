@@ -49,6 +49,7 @@ export const zh: Messages = {
     'copper-mill': { name: '铜冶炼炉', short: '铜炉' },
     kiln: { name: '陶瓷窑', short: '窑' },
     'ferrite-furnace': { name: '铁氧体炉', short: '铁氧体' },
+    'smart-splitter': { name: '智能分流器', short: '智能分流' },
   },
   items: {
     'cpu-8c': 'K8 八核处理器',
@@ -331,6 +332,10 @@ export const zh: Messages = {
     'invalid-clock': '频率超出范围：最低 10 %，上限为 100 % 加每个模块 50 点。',
     'recipe-locked': '替代配方需在实验室解锁。',
     'not-offered': '上一个原型未提供此配方。',
+    'nothing-to-take': '机器中该类物品数量不足。',
+    'no-room': '该站点没有有空位的收货码头或仓库。',
+    'not-refundable': '只有在商店购买的物品才能退回。',
+    'invalid-rules': '规则无效：一种物品只能列在一个出口，"物品"出口可列 1 到 4 种。',
     'no-deposit': '请把采掘机正好放在矿床上。',
     locked: '尚未解锁。',
     unique: '工坊已有总部。',
@@ -913,6 +918,21 @@ export const zh: Messages = {
     open: '已开放',
     locked: '即将开放',
   },
+  stockTools: {
+    title: '从机器取出',
+    count: '数量',
+    recover: '取回',
+    sell: (price: string) => `退回卖出 · +${price}`,
+    hint: '取回会将物品送到站点中第一个有空位的收货码头或仓库。退回卖出可获得商店价格的 80 %（仅限购买的物品）。',
+  },
+  smart: {
+    title: '出口规则',
+    modes: { items: '指定物品', any: '全部', rest: '其余全部', overflow: '溢出', none: '无' },
+    item: (slot: number) => `物品 ${slot}`,
+    noItem: '—',
+    hint: '其余全部：没有任何出口列出的物品。溢出：仅当其他出口无法接收时。',
+  },
+  replace: { note: (count: number) => `替换 ${count} 条传送带（退还一半，传送带上的物品会丢失）。` },
   chips: {
     title: '电脑中的自研芯片',
     intro: '在装配台组装的所有产品中，用自研芯片替换外购的处理器、显卡或内存。装配台中不能留有被替换的零件。',
@@ -1041,6 +1061,7 @@ export const zh: Messages = {
       'yield-control': '质量掌控',
       'advanced-automation': '高级自动化',
       prototype: '原型',
+      'smart-routing': '智能分流',
     },
   },
   updates: {

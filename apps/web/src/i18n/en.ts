@@ -48,6 +48,7 @@ export const en: Messages = {
     'copper-mill': { name: 'Copper mill', short: 'Cu mill' },
     kiln: { name: 'Ceramic kiln', short: 'Kiln' },
     'ferrite-furnace': { name: 'Ferrite furnace', short: 'Ferrite' },
+    'smart-splitter': { name: 'Smart splitter', short: 'Smart splitter' },
   },
   items: {
     'cpu-8c': 'K8 8-core processor',
@@ -330,6 +331,10 @@ export const en: Messages = {
     'invalid-clock': 'Clock speed out of range: 10 % minimum, 100 % plus 50 points per module.',
     'recipe-locked': 'Alternative recipe to unlock at the laboratory.',
     'not-offered': 'The last prototype does not offer this recipe.',
+    'nothing-to-take': 'Not enough items of this type in the machine.',
+    'no-room': 'No receiving dock or storage of the site has room.',
+    'not-refundable': 'Only items bought at the shop can be sold back.',
+    'invalid-rules': 'Invalid rules: an item can be listed on one output only, and an “items” output lists 1 to 4.',
     'no-deposit': 'Set the extractor exactly on a deposit.',
     locked: 'This is not unlocked yet.',
     unique: 'The workshop already has a headquarters.',
@@ -912,6 +917,21 @@ export const en: Messages = {
     open: 'Open',
     locked: 'Coming',
   },
+  stockTools: {
+    title: 'Take out of the machine',
+    count: 'Quantity',
+    recover: 'Recover',
+    sell: (price: string) => `Sell back · +${price}`,
+    hint: 'Recover sends the items to the first receiving dock or storage of the site with room. Sell back refunds 80 % of the shop price (bought items only).',
+  },
+  smart: {
+    title: 'Output rules',
+    modes: { items: 'Chosen items', any: 'Any', rest: 'Any other', overflow: 'Overflow', none: 'None' },
+    item: (slot: number) => `Item ${slot}`,
+    noItem: '—',
+    hint: 'Any other: items no output lists. Overflow: only when the other outputs cannot take them.',
+  },
+  replace: { note: (count: number) => `Replaces ${count} conveyor${count > 1 ? 's' : ''} (half refunded, items on them lost).` },
   chips: {
     title: 'In-house chips in PCs',
     intro: 'Replace the bought processor, graphics card or memory with your own chips in everything your assembly benches build. The bench must hold none of the replaced parts.',
@@ -1040,6 +1060,7 @@ export const en: Messages = {
       'yield-control': 'Quality mastery',
       'advanced-automation': 'Advanced automation',
       prototype: 'Prototype',
+      'smart-routing': 'Smart routing',
     },
   },
   updates: {

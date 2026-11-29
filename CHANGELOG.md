@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0 — Tampons, retrait d’objets, répartiteur intelligent et remplacement des convoyeurs
+
+- **Tampons plus grands** : chaque entrée d’une machine garde 4 lots de son ingrédient en Mk1, 6 en Mk2 et 8 en Mk3 (2 auparavant) ; chaque sortie, y compris celle des rebuts, garde autant d’unités finies.
+- **Retirer des objets d’une machine** (inspecteur, « Retirer de la machine ») : choisir l’ingrédient et la quantité, puis **Récupérer** (vers le premier quai de réception, stockage ou entrepôt du site qui a la place) ou **Revendre** (80 % du prix de la boutique, pour les objets achetés seulement).
+- **Répartiteur intelligent** (500 €) : une règle par sortie — objets choisis (jusqu’à 4), tout, tout le reste (objets qu’aucune sortie ne liste), trop-plein (seulement quand les autres sorties ne peuvent pas les prendre) ou rien. Débloqué par la recherche « Routage intelligent » en Classique, inclus dans la licence Automatisation en carrière, disponible en bac à sable.
+- **Poser sur un convoyeur** : un répartiteur, un fusionneur, un stockage ou une machine posé sur des convoyeurs au sol les remplace (remboursés à moitié comme une démolition, objets dessus perdus). L’aperçu indique combien de convoyeurs seront remplacés.
+- La sauvegarde v29 enregistre les règles des répartiteurs intelligents et les objets revendus.
+
 ## 0.28.0 — Cadence libre, recettes alternatives, planificateur, liaisons et cartes
 
 - Cette version réunit les travaux de deux agents : elle remplace les cadences fixes de la v0.27.0 par une cadence libre et garde son diagnostic de production, la durée des lots en cours et le compteur d’unités terminées.
