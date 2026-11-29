@@ -275,6 +275,10 @@ export const fr = {
     zoomIn: 'Zoom avant',
     recenter: 'Recentrer la carte',
     hovered: 'Case survolée',
+    topView: 'Vue de dessus',
+    turnLeft: 'Tourner la vue à gauche',
+    turnRight: 'Tourner la vue à droite',
+    webglError: 'La vue 3D a besoin de WebGL, que ce navigateur ne fournit pas ici. Activez l’accélération matérielle ou essayez un autre navigateur.',
   },
   floors: { concrete: 'Béton nu', tiles: 'Carrelage', wood: 'Parquet', clean: 'Sol de salle blanche' },
   construction: {

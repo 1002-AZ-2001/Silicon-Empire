@@ -79,6 +79,8 @@ La machine produit, le quai d’expédition vend : le capital monte. Le panneau 
 |---|---|
 | Déplacer la caméra | ZQSD / WASD, flèches, ou glisser au clic droit |
 | Zoomer | Molette |
+| Vue de dessus / isométrique | V, ou le bouton grille au-dessus de la carte |
+| Tourner la vue d’un quart de tour | Flèches circulaires au-dessus de la carte |
 | Tourner un équipement | R |
 | Pause | P |
 | Annuler un outil | Échap |

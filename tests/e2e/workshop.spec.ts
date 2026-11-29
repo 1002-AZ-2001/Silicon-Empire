@@ -14,14 +14,23 @@ const euros = (amount: number) => new Intl.NumberFormat('fr-FR', {
 }).format(amount);
 
 /** Sandbox games unlock every building; `progression: true` starts the classic mode at tier 0; `career` starts from zero. */
-async function startWorkshop(page: Page, name: string, { progression = false, career = false } = {}) {
+async function startWorkshop(page: Page, name: string, { progression = false, career = false, top = !career }: { progression?: boolean; career?: boolean; top?: boolean } = {}) {
   await page.getByLabel('Nom de l’atelier').fill(name);
   await page.getByRole('radio', { name: career ? /^Carrière/ : progression ? /^Classique/ : /^Bac à sable/ }).check();
   await page.getByRole('button', { name: 'Nouvelle partie' }).click();
   // The old workshop plot is chosen by default: same land and capital as before plots existed.
   await page.getByRole('dialog', { name: 'Choisissez votre terrain' }).getByRole('button', { name: /^Acheter ce terrain/ }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  // A career opens on the choice of its specialty: the test switches the view after it.
+  if (top) await topView(page);
+}
+
+/** The 3D view straight down: 32 pixels per tile at 100 %, north up, as the tests' tile helpers expect. */
+async function topView(page: Page) {
   await expect(canvas(page)).toBeVisible();
+  const toggle = page.getByRole('button', { name: 'Vue de dessus' });
+  if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 }
 
 async function resumeFixture(page: Page, saved: { name: string } & Record<string, unknown>) {
@@ -40,7 +49,7 @@ async function resumeFixture(page: Page, saved: { name: string } & Record<string
   }), saved);
   await page.reload();
   await page.getByRole('button', { name: `Reprendre ${saved.name}` }).click();
-  await expect(canvas(page)).toBeVisible();
+  await topView(page);
 }
 
 async function tileAtCenterZoom(page: Page, x: number, y: number) {
@@ -62,7 +71,13 @@ async function readPixel(page: Page, screenX: number, screenY: number) {
     const bounds = node.getBoundingClientRect();
     const x = Math.floor((point.x - bounds.left) * node.width / bounds.width);
     const y = Math.floor((point.y - bounds.top) * node.height / bounds.height);
-    const pixel = node.getContext('2d')?.getImageData(x, y, 1, 1).data;
+    // The 3D view keeps its drawing buffer: copy it to read one pixel.
+    const copy = document.createElement('canvas');
+    copy.width = node.width;
+    copy.height = node.height;
+    const context = copy.getContext('2d');
+    context?.drawImage(node, 0, 0);
+    const pixel = context?.getImageData(x, y, 1, 1).data;
     if (!pixel) throw new Error('Pixel de la grille illisible.');
     return Array.from(pixel);
   }, { x: screenX, y: screenY });
@@ -105,6 +120,40 @@ test('construit et pivote sur la grille, refuse une collision et inspecte toute 
   await expect(inspector(page).getByText('2 × 1')).toBeVisible();
   await expect(capital(page)).toHaveText(euros(22_600));
   expect(pageErrors).toEqual([]);
+});
+
+test('vue 3D isométrique : vise le centre, tourne par quarts de tour, construit et garde la vue de dessus après reprise', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Vue isométrique', { top: false });
+  const top = page.getByRole('button', { name: 'Vue de dessus' });
+  await expect(top).toHaveAttribute('aria-pressed', 'false');
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error('La grille est invisible.');
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // The view is centred on the corner of four tiles at the middle of the owned land. Seen from the first
+  // corner, the screen's right runs south-east: a little right of the centre is tile 33, 33.
+  await page.mouse.move(centre.x + 10, centre.y);
+  await expect(coordinates(page)).toHaveText('X 33 / Y 33');
+  // A quarter turn later, the screen's up runs south-east: the same tile is a little above the centre.
+  await page.getByRole('button', { name: 'Tourner la vue à droite' }).click();
+  const inside = { x: centre.x, y: centre.y - 10 };
+  await page.mouse.move(inside.x, inside.y);
+  await expect(coordinates(page)).toHaveText('X 33 / Y 33');
+  await page.getByRole('button', { name: /^Stockage/ }).click();
+  await page.mouse.click(inside.x, inside.y);
+  await expect(equipment(page)).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await page.mouse.click(inside.x, inside.y);
+  await expect(inspector(page).getByRole('heading', { name: 'Stockage' })).toBeVisible();
+  await expect(inspector(page).getByText('33, 33')).toBeVisible();
+
+  await page.keyboard.press('v');
+  await expect(top).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page.getByText('Atelier enregistré', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Reprendre Vue isométrique' }).click();
+  await expect(page.getByRole('button', { name: 'Vue de dessus' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('zoome sous le pointeur, recentre et déplace la caméra sans construire pendant un glisser', async ({ page }) => {
@@ -710,7 +759,8 @@ test('suit le guide et transfère une sauvegarde JSON entre profils', async ({ b
     await expect(other.getByRole('status')).toContainText('Copie importée.');
     await other.reload();
     await other.getByRole('button', { name: 'Reprendre Atelier portable (copie)' }).click();
-    await expect(canvas(other)).toBeVisible();
+    // Another profile has its own view setting.
+    await topView(other);
     await expect(capital(other)).toHaveText(euros(25_000 - 4_200 - 400));
     await clickTile(other, 32, 32);
     const memory = inspector(other).getByRole('list', { name: 'Contenu du stock' })
@@ -756,6 +806,8 @@ test('achemine un lot du quai au casier et restaure les unités en transit', asy
   await startWorkshop(page, 'Atelier logistique');
   await page.keyboard.press('p');
   await expect(speed('Pause')).toHaveAttribute('aria-pressed', 'true');
+  // The clock may have run a second while the 3D view loaded: it stays still once paused.
+  const startedAt = await time().textContent();
 
   await page.getByRole('button', { name: /^Réception/ }).click();
   await clickTile(page, 30, 34);
@@ -773,7 +825,7 @@ test('achemine un lot du quai au casier et restaure les unités en transit', asy
   await inspector(page).getByRole('button', { name: /^Commander 10 unités/ }).click();
   await expect(capital(page)).toHaveText(euros(25_000 - 4_200 - 80 - 600 - 400));
   await expect(stock()).toHaveText('10 / 100');
-  await expect(time()).toHaveText('0:00:00');
+  await expect(time()).toHaveText(startedAt ?? '');
 
   await clickTile(page, 31, 31);
   await expect(inspector(page).getByText('Sud · raccordée')).toBeVisible();
@@ -1389,6 +1441,7 @@ test('démarre une carrière : spécialité, prêt, première chaîne guidée pa
   const starter = page.getByRole('dialog', { name: 'Choisissez votre spécialité' });
   await starter.getByRole('listitem', { name: 'Composants passifs' }).getByRole('button', { name: 'Démarrer avec cette spécialité' }).click();
   await expect(starter).toHaveCount(0);
+  await topView(page);
   await expect(tutorial).toContainText('Étape 2 sur 10');
   await expect(page.getByRole('button', { name: 'Banque', exact: true })).toHaveClass(/tutorial-target/);
 

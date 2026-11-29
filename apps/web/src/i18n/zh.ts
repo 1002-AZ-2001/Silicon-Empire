@@ -268,6 +268,10 @@ export const zh: Messages = {
     zoomIn: '放大',
     recenter: '地图居中',
     hovered: '当前格子',
+    topView: '俯视图',
+    turnLeft: '向左旋转视角',
+    turnRight: '向右旋转视角',
+    webglError: '3D 视图需要 WebGL，但此浏览器在此处无法提供。请开启硬件加速或换用其他浏览器。',
   },
   floors: { concrete: '裸混凝土', tiles: '瓷砖', wood: '木地板', clean: '洁净室地板' },
   construction: {

@@ -267,6 +267,10 @@ export const de: Messages = {
     zoomIn: 'Vergrößern',
     recenter: 'Karte zentrieren',
     hovered: 'Ausgewähltes Feld',
+    topView: 'Draufsicht',
+    turnLeft: 'Ansicht nach links drehen',
+    turnRight: 'Ansicht nach rechts drehen',
+    webglError: 'Die 3D-Ansicht braucht WebGL, das dieser Browser hier nicht bereitstellt. Aktivieren Sie die Hardwarebeschleunigung oder nutzen Sie einen anderen Browser.',
   },
   floors: { concrete: 'Roher Beton', tiles: 'Fliesen', wood: 'Parkett', clean: 'Reinraumboden' },
   construction: {

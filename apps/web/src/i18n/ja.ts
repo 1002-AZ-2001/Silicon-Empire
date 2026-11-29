@@ -267,6 +267,10 @@ export const ja: Messages = {
     zoomIn: '拡大',
     recenter: 'マップを中央に戻す',
     hovered: '選択中のマス',
+    topView: '真上から見る',
+    turnLeft: '視点を左に回す',
+    turnRight: '視点を右に回す',
+    webglError: '3D表示にはWebGLが必要ですが、このブラウザでは利用できません。ハードウェアアクセラレーションを有効にするか、別のブラウザをお試しください。',
   },
   floors: { concrete: 'コンクリート', tiles: 'タイル', wood: 'フローリング', clean: 'クリーンルーム床' },
   construction: {

@@ -267,6 +267,10 @@ export const es: Messages = {
     zoomIn: 'Acercar',
     recenter: 'Centrar el mapa',
     hovered: 'Casilla señalada',
+    topView: 'Vista cenital',
+    turnLeft: 'Girar la vista a la izquierda',
+    turnRight: 'Girar la vista a la derecha',
+    webglError: 'La vista 3D necesita WebGL, que este navegador no ofrece aquí. Active la aceleración por hardware o pruebe otro navegador.',
   },
   floors: { concrete: 'Hormigón desnudo', tiles: 'Baldosas', wood: 'Parqué', clean: 'Suelo de sala blanca' },
   construction: {

@@ -267,6 +267,10 @@ export const en: Messages = {
     zoomIn: 'Zoom in',
     recenter: 'Recenter the map',
     hovered: 'Hovered tile',
+    topView: 'Top view',
+    turnLeft: 'Turn the view left',
+    turnRight: 'Turn the view right',
+    webglError: 'The 3D view needs WebGL, which this browser does not provide here. Turn on hardware acceleration or try another browser.',
   },
   floors: { concrete: 'Bare concrete', tiles: 'Tiles', wood: 'Wood floor', clean: 'Clean-room floor' },
   construction: {

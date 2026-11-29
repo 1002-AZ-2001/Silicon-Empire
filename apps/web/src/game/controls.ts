@@ -97,6 +97,9 @@ interface WorkshopUi {
   upper: boolean;
   feedback: Feedback | null;
   zoom: number;
+  /** 3D view (v0.32.0): straight down rather than isometric, and quarter turns of the view. */
+  topView: boolean;
+  viewTurn: number;
   speed: Speed;
   /** Conveyor line being drawn, in drawing order. */
   line: LineTile[] | null;
@@ -145,6 +148,19 @@ export function isBuildTool(tool: Tool): tool is MachineType {
   return (MACHINE_TYPES as readonly string[]).includes(tool);
 }
 
+const VIEW_KEY = 'silicon-empire:view';
+
+/** The player's last 3D view: top or isometric and its quarter turn, kept in this browser only. */
+function storedView(): { topView: boolean; viewTurn: number } {
+  try {
+    const [mode, turn] = (localStorage.getItem(VIEW_KEY) ?? '').split(':');
+    const viewTurn = Number(turn);
+    return { topView: mode === 'top', viewTurn: Number.isInteger(viewTurn) && viewTurn >= 0 && viewTurn < 4 ? viewTurn : 0 };
+  } catch {
+    return { topView: false, viewTurn: 0 };
+  }
+}
+
 export function createWorkshopControls(simulation: Simulation, initialSpeed: Speed = 1) {
   const store = createStore<WorkshopUi>(() => ({
     tool: 'inspect',
@@ -159,6 +175,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     upper: false,
     feedback: null,
     zoom: 1,
+    ...storedView(),
     speed: initialSpeed,
     line: null,
     progressionOpen: false,
@@ -533,6 +550,24 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     });
   }
 
+  /** 3D view: straight down or isometric, and quarter turns, remembered for the next games. */
+  function saveView() {
+    const { topView, viewTurn } = store.getState();
+    try {
+      localStorage.setItem(VIEW_KEY, `${topView ? 'top' : 'iso'}:${viewTurn}`);
+    } catch {
+      // Without storage the view still changes; it is only not remembered.
+    }
+  }
+  function toggleTopView() {
+    store.setState(state => ({ topView: !state.topView }));
+    saveView();
+  }
+  function turnView(delta: number) {
+    store.setState(state => ({ viewTurn: (state.viewTurn + delta + 4) % 4 }));
+    saveView();
+  }
+
   function toggleUpper() {
     store.setState({ upper: !store.getState().upper, feedback: null });
   }
@@ -648,7 +683,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,
-    selectTool, aimAt, activateTile, rotate, confirmDemolition, startArea, extendArea, finishArea, toggleUpper,
+    selectTool, aimAt, activateTile, rotate, confirmDemolition, startArea, extendArea, finishArea, toggleUpper, toggleTopView, turnView,
   };
 }
 

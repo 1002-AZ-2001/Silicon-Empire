@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0 — Vue 3D en temps réel
+
+- **L’atelier passe en 3D** : vue **isométrique** par défaut, que l’on **tourne par quarts de tour** (boutons au-dessus de la carte), ou **vue de dessus** (bouton ou touche **V**) à la même échelle que l’ancienne carte. Le choix de vue est mémorisé dans le navigateur.
+- Chaque bâtiment est un bloc 3D à sa taille, de hauteur propre (centrales et fabs plus hautes, tapis à plat), avec son dessin sur le toit ; les tapis roulent, les objets circulent dessus, les convoyeurs de l’étage reposent sur des piliers. Ports, voyants d’état, tuyaux, câbles, gisements, sols, salles, parcelles à vendre et aperçus de construction sont tous dans la scène.
+- Décor en 3D : route, trottoir, réverbères, champs, arbres et buissons qui changent avec les saisons, murs extérieurs de l’usine ; ombres portées quand la carte graphique le permet.
+- Les commandes restent les mêmes : clic pour construire ou inspecter, glisser pour tracer, clic droit pour déplacer la vue, ZQSD/WASD, molette pour zoomer sous le pointeur, Recentrer.
+- Sans WebGL, la carte l’indique au lieu de rester vide. Le jeu de bureau sait afficher la 3D même sans carte graphique (rendu logiciel, plus lent).
+- Phaser est retiré au profit de Three.js 0.187.0. La refonte des menus et panneaux suivra dans une prochaine version.
+
 ## 0.31.0 — Contrats et missions, fluides et tuyaux, machines à recettes, centrales électriques
 
 - **Contrats** (bouton « Contrats ») : chaque mois, trois offres de clients (quantité, prime de 110 à 150 % de la valeur, délai de 1 à 3 mois). Acceptez-en jusqu’à trois, puis réservez un quai d’expédition de l’atelier à un contrat dans l’inspecteur : il ne prend que l’objet du contrat, jusqu’à la quantité due. La dernière unité paie la prime ; après l’échéance, la moitié seulement. Abandonner coûte 20 % de la prime. Les offres ne portent que sur des objets que l’entreprise fabrique et **ne peut pas acheter** (pas d’achat-revente).
