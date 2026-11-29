@@ -65,6 +65,13 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Interface claire, calques et mini-carte (v0.32.1)
+
+- `styles.css` : thème clair obtenu en convertissant chaque couleur sombre (luminosité inversée, accents plus saturés), puis variables retouchées à la main (`--lime` assez foncé pour le texte, `--line`, `--panel`, `--shadow`, couleurs de catégorie `--cat-*`). Les onglets et cartes d’outils portent `data-category` pour leur couleur.
+- `game/MapOverlays.tsx` : `MapTooltip` (bâtiment sous la case survolée, positionné avec `WorkshopScene.screenOfTile`), `DataViewSwitch` (store `dataView` : `none`, `power`, `production`) et `Minimap` (canevas 2D cadré sur le terrain possédé plus une parcelle ; la zone affichée vient de `viewArea`, publiée par la scène quand les coins de l’écran bougent d’un dixième de case ; un clic règle `focus`).
+- La scène dessine le calque dans un groupe `data` : une plaque colorée sur le toit de chaque bâtiment, recalculée avec les voyants (à chaque nouvel état du monde ou changement de calque).
+- `game/MenuBackdrop.tsx` (chargé à part avec Three.js) : une usine d’exemple construite par des commandes du moteur, dessinée avec les mêmes blocs et décor ; la caméra tourne par `CameraRig.spin`, environ 30 images par seconde, immobile sur rendu logiciel ou avec `prefers-reduced-motion`.
+
 ## Vue 3D en temps réel (v0.32.0)
 
 - Three.js 0.187.0 (épinglé, publié le 30/10/2026) remplace Phaser. `game/workshop-scene.ts` garde la même API pour l’interface (`resetView`, `zoomBy`) et les mêmes gestes (clic, glisser au clic droit, tracé de lignes, sélection par zone, ZQSD/WASD, molette).

@@ -20,7 +20,7 @@ function concreteTexture(): THREE.Texture {
   canvas.width = canvas.height = side;
   const context = canvas.getContext('2d');
   if (context) {
-    const panels = ['#26312f', '#283430', '#273330', '#293531'];
+    const panels = ['#b9c4bf', '#bcc7c2', '#b6c2bc', '#bfc9c4'];
     for (let y = 0; y < PATTERN_TILES; y++) {
       for (let x = 0; x < PATTERN_TILES; x++) {
         const left = x * size;
@@ -28,15 +28,15 @@ function concreteTexture(): THREE.Texture {
         const grain = (x * 1259) ^ (y * 12407);
         context.fillStyle = panels[grain & 3] ?? '#26312f';
         context.fillRect(left, top, size, size);
-        context.fillStyle = '#202a28';
+        context.fillStyle = '#a3afa9';
         context.fillRect(left, top, size, 1);
         context.fillRect(left, top, 1, size);
-        context.fillStyle = '#36423d';
+        context.fillStyle = '#cdd6d1';
         context.fillRect(left + 2, top + 2, 1, 1);
         context.fillRect(left + 12 + ((grain >> 2) & 7), top + 13 + ((grain >> 5) & 7), 2, 1);
       }
     }
-    context.fillStyle = '#627066';
+    context.fillStyle = '#7d8a83';
     context.fillRect(0, 0, 6, 1);
     context.fillRect(side - 5, 0, 5, 1);
     context.fillRect(0, 0, 1, 6);

@@ -25,13 +25,15 @@ export class CameraRig {
   /** Quarter turns of the view, clockwise from the start. */
   turn = 0;
   top = false;
+  /** Extra turn in radians, for a view that slowly circles (main menu). */
+  spin = 0;
   width = 1;
   height = 1;
   private readonly raycaster = new THREE.Raycaster();
 
   /** Angle, from the north, of the ground direction that points up the screen. */
   private yaw(): number {
-    return (this.turn * 90 + (this.top ? 0 : 45)) * Math.PI / 180;
+    return (this.turn * 90 + (this.top ? 0 : 45)) * Math.PI / 180 + this.spin;
   }
 
   private pitch(): number {

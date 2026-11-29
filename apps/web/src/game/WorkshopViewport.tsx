@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { useI18n } from '../i18n';
 import { Icon } from '../ui/shared';
+import { DataViewSwitch, MapTooltip, Minimap } from './MapOverlays';
 import { MAX_ZOOM, MIN_ZOOM, WorkshopScene, ZOOM_STEP } from './workshop-scene';
-import type { Simulation } from '@silicon-empire/simulation';
+import type { Simulation, World } from '@silicon-empire/simulation';
 import type { WorkshopControls } from './controls';
 
-export default function WorkshopViewport({ simulation, controls, name }: {
+export default function WorkshopViewport({ simulation, controls, name, view }: {
   simulation: Simulation;
   controls: WorkshopControls;
   name: string;
+  /** The layout shown: the home workshop or a site abroad. */
+  view: World;
 }) {
   const mount = useRef<HTMLDivElement>(null);
   const scene = useRef<WorkshopScene | null>(null);
@@ -107,6 +110,9 @@ export default function WorkshopViewport({ simulation, controls, name }: {
             ><Icon name="target" /></button>
           </div>
         </header>
+        {ready && <MapTooltip world={view} controls={controls} scene={scene.current} />}
+        <DataViewSwitch controls={controls} ready={ready} />
+        {ready && <Minimap world={view} controls={controls} />}
       </div>
 
       <div className="map-status">
