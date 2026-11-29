@@ -933,6 +933,17 @@ export const zh: Messages = {
     hint: '其余全部：没有任何出口列出的物品。溢出：仅当其他出口无法接收时。',
   },
   replace: { note: (count: number) => `替换 ${count} 条传送带（退还一半，传送带上的物品会丢失）。` },
+  dock: {
+    upgrade: (level: number) => level === 4 ? '在右端增加一个出口，容量为原来的 8 倍。' : '在左端增加一个出口，容量为原来的 16 倍。',
+    lots: '保持库存的批数',
+    lotsOption: (lots: number, units: number) => `${lots} 批（${units} 件）`,
+    items: (count: number, max: number) => `补货物品：${count} / ${max}`,
+    outputs: '专用出口',
+    output: (port: number) => `出口 ${port}`,
+    free: '其余全部',
+    outputsHint: '专用出口只送出其指定部件，其他出口送出其余全部物品。',
+    priority: (percent: number) => `经济配送加快 ${percent} %（优先卸货）。`,
+  },
   chips: {
     title: '电脑中的自研芯片',
     intro: '在装配台组装的所有产品中，用自研芯片替换外购的处理器、显卡或内存。装配台中不能留有被替换的零件。',
@@ -1052,6 +1063,7 @@ export const zh: Messages = {
     dockEffect: (units: number) => `收货码头：${units} 件`,
     rejectionEffect: (every: number) => `专业机废品：每 ${every} 台 1 台`,
     mk3Effect: '所有已升级到 Mk2 的机器可升级到 Mk3',
+    dockHubEffect: '收货码头 Mk4 与 Mk5',
     projects: {
       'assembly-mk2': '快速装配',
       'testing-mk2': '自动测试',
@@ -1062,6 +1074,7 @@ export const zh: Messages = {
       'advanced-automation': '高级自动化',
       prototype: '原型',
       'smart-routing': '智能分流',
+      'dock-hub': '物流枢纽',
     },
   },
   updates: {

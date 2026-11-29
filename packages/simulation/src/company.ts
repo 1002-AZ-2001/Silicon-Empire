@@ -120,6 +120,8 @@ export function technicianRepairs(world: World, wear: Readonly<Record<string, nu
 /** Restock list of a receiving dock with a storekeeper: the first listed item it is short of. */
 export function restockItem(world: World, dock: Machine, stock: Readonly<Partial<Record<ItemType, number>>>): ItemType | undefined {
   const orderable = orderableItems(world.progress);
-  return dock.restock?.find(item => orderable.has(item) && (stock[item] ?? 0) < PURCHASE.lotSize);
+  // The dock keeps `restockLots` lots of each item: a new lot comes once the stock falls below that.
+  const keep = PURCHASE.lotSize * (dock.restockLots ?? 1);
+  return dock.restock?.find(item => orderable.has(item) && (stock[item] ?? 0) < keep);
 }
 

@@ -1,7 +1,7 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PURCHASE, outputCapacity, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
-  WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  CLOCK, PROTOTYPE, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
+  WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
+  CLOCK, PROTOTYPE, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, UPGRADE_LEVELS, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ProjectId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
@@ -24,7 +24,7 @@ import { initialParcelsOf, landConnected, landSpent, ownsFootprint, ownsTile } f
 import { HOME_ONLY_MACHINES, allMachines, layoutsOf } from './sites';
 import { MAX_TRANSFER_TICKS, placeOf, validRoute } from './transfers';
 import type { Place } from './transfers';
-import { MERGER_INPUTS, ROUTER_SIDES, buybackValue, depositAt, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, refundedCents, validHouseChips, validSmartRules } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, buybackValue, depositAt, dockOutputs, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, refundedCents, validHouseChips, validSmartRules } from './world';
 import type { Machine, World } from './world';
 
 /** Milestones were completed in an order the rules allow, and deliveries match the remaining costs. */
@@ -287,7 +287,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
   const restockable = orderableItems(world.progress);
   for (const machine of world.machines) {
     if (machine.restock === undefined) continue;
-    if (machine.type !== 'receiving' || machine.restock.length === 0 || machine.restock.length > ROLE_EFFECTS.maxRestockItems ||
+    if (machine.type !== 'receiving' || machine.restock.length === 0 || machine.restock.length > RECEIVING_LEVELS[machine.level ?? 1].restockItems ||
       new Set(machine.restock).size !== machine.restock.length || machine.restock.some(item => !restockable.has(item))) return null;
   }
   const tiles = world.columns * world.rows;
@@ -318,11 +318,17 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     const deposit = machine.type === 'extractor' ? depositAt(world, machine) : undefined;
     if (machine.type === 'extractor' ? !deposit || machine.ore !== deposit.ore || machine.purity !== deposit.purity
       : machine.ore !== undefined || machine.purity !== undefined) return null;
-    if (machine.level !== undefined && ((machine.level !== 2 && machine.level !== 3) ||
-      !upgradeUnlocked(world.progress, world.research, machine.type, machine.level) ||
-      (machine.level === 3 && !upgradeUnlocked(world.progress, world.research, machine.type, 2)))) {
+    // Every level up to the machine's own must be open to it.
+    if (machine.level !== undefined && (!UPGRADE_LEVELS.includes(machine.level) ||
+      UPGRADE_LEVELS.some(level => level <= (machine.level ?? 1) && !upgradeUnlocked(world.progress, world.research, machine.type, level)))) {
       return null;
     }
+    // Receiving docks: lots kept by the storekeeper, and one reserved item per output port at most.
+    if (machine.restockLots !== undefined && (machine.type !== 'receiving' || !machine.restock || !Number.isInteger(machine.restockLots) ||
+      machine.restockLots < 2 || machine.restockLots > RESTOCK_MAX_LOTS)) return null;
+    if (machine.outputFilters !== undefined && (machine.type !== 'receiving' || machine.outputFilters.length !== dockOutputs(machine) ||
+      machine.outputFilters.every(item => item === null) ||
+      machine.outputFilters.some(item => item !== null && !ITEM_TYPES.includes(item)))) return null;
     if (machine.model && (!machineRecipe(world, machine) || !modelUnlocked(world.progress, machine.model))) {
       return null;
     }

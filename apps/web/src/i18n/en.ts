@@ -932,6 +932,17 @@ export const en: Messages = {
     hint: 'Any other: items no output lists. Overflow: only when the other outputs cannot take them.',
   },
   replace: { note: (count: number) => `Replaces ${count} conveyor${count > 1 ? 's' : ''} (half refunded, items on them lost).` },
+  dock: {
+    upgrade: (level: number) => level === 4 ? 'Adds an output on the right end and holds 8 times the original room.' : 'Adds an output on the left end and holds 16 times the original room.',
+    lots: 'Lots kept in stock',
+    lotsOption: (lots: number, units: number) => `${lots} lot${lots > 1 ? 's' : ''} (${units} units)`,
+    items: (count: number, max: number) => `Items followed: ${count} / ${max}`,
+    outputs: 'Reserved outputs',
+    output: (port: number) => `Output ${port}`,
+    free: 'Everything else',
+    outputsHint: 'A reserved output sends only its component; the other outputs send everything else.',
+    priority: (percent: number) => `Economy deliveries ${percent} % faster (priority unloading).`,
+  },
   chips: {
     title: 'In-house chips in PCs',
     intro: 'Replace the bought processor, graphics card or memory with your own chips in everything your assembly benches build. The bench must hold none of the replaced parts.',
@@ -1051,6 +1062,7 @@ export const en: Messages = {
     dockEffect: (units: number) => `Receiving dock: ${units} units`,
     rejectionEffect: (every: number) => `Professional rejects: 1 in ${every}`,
     mk3Effect: 'Mk3 upgrade for every machine upgraded to Mk2',
+    dockHubEffect: 'Receiving docks Mk4 and Mk5',
     projects: {
       'assembly-mk2': 'Fast assembly',
       'testing-mk2': 'Automated testing',
@@ -1061,6 +1073,7 @@ export const en: Messages = {
       'advanced-automation': 'Advanced automation',
       prototype: 'Prototype',
       'smart-routing': 'Smart routing',
+      'dock-hub': 'Logistics hub',
     },
   },
   updates: {

@@ -9,7 +9,7 @@ import type { MilestoneId } from './progression';
  */
 export const RESEARCH_IDS = [
   'assembly-mk2', 'testing-mk2', 'packaging-mk2', 'dock-expansion', 'express-belts', 'yield-control', 'advanced-automation',
-  'smart-routing',
+  'smart-routing', 'dock-hub',
 ] as const;
 export type ResearchId = (typeof RESEARCH_IDS)[number];
 
@@ -23,7 +23,9 @@ export type ResearchEffect =
   | { readonly kind: 'dock-capacity'; readonly capacity: number }
   | { readonly kind: 'rejection'; readonly every: number }
   /** Mk3 upgrades for every machine that has Mk2. */
-  | { readonly kind: 'mk3' };
+  | { readonly kind: 'mk3' }
+  /** Mk4 and Mk5 receiving docks (v0.30.0). */
+  | { readonly kind: 'dock-hub' };
 
 export interface Research {
   readonly cost: Readonly<Partial<Record<ItemType, number>>>;
@@ -82,6 +84,13 @@ export const RESEARCH: Readonly<Record<ResearchId, Research>> = {
     ticks: 1_500,
     requires: { milestones: ['flow-control'] },
     effect: { kind: 'machine', machine: 'smart-splitter' },
+  },
+  /** Receiving docks Mk4 and Mk5 (v0.30.0). */
+  'dock-hub': {
+    cost: { 'pc-gaming-packaged': 25 },
+    ticks: 3_000,
+    requires: { research: ['advanced-automation', 'dock-expansion'] },
+    effect: { kind: 'dock-hub' },
   },
 };
 

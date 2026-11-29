@@ -89,7 +89,11 @@ interface Links {
   /** Every conveyor in ascending id order with its speed and the place its front unit goes to. */
   readonly conveyors: readonly { readonly id: number; readonly speed: number; readonly target: BeltTarget | null }[];
   /** Connected output ports in ascending machine id, then catalogue port order: onto a belt or straight into a router. */
-  readonly outputs: readonly { readonly id: number; readonly belt?: number; readonly router?: number; readonly product?: ItemType }[];
+  readonly outputs: readonly {
+    readonly id: number; readonly belt?: number; readonly router?: number; readonly product?: ItemType;
+    /** Receiving docks: the item this port is reserved to, or the items reserved to its other ports. */
+    readonly filter?: ItemType; readonly reserved?: readonly ItemType[];
+  }[];
   /** Splitters and mergers in ascending id order. */
   readonly routers: readonly RouterLinks[];
   /** Production machines in ascending id order with their recipe. */
@@ -176,15 +180,22 @@ function computeLinks(world: Layout): Links {
 
   const outputs = world.machines.flatMap(machine => {
     const recipe = machineRecipe(world, machine);
+    // A receiving dock can reserve each output port to one item; its other ports then send everything else.
+    const filters = machine.outputFilters ?? [];
+    const reserved = filters.filter((item): item is ItemType => item !== null);
+    let outputIndex = -1;
     return portsOf(machine).flatMap((port): Links['outputs'][number][] => {
       if (port.kind === 'input') return [];
+      if (port.kind === 'output') outputIndex += 1;
+      const filter = port.kind === 'output' ? filters[outputIndex] ?? null : null;
+      const sorting = filter ? { filter } : reserved.length > 0 ? { reserved } : {};
       const target = targetFrom(port.tile, port.side);
       const product = port.kind === 'reject' ? recipe?.rejection?.item : recipe?.output;
       // A splitter or merger set against the port takes the units directly.
-      if (target?.kind === 'router') return [{ id: machine.id, router: target.id, product }];
+      if (target?.kind === 'router') return [{ id: machine.id, router: target.id, product, ...sorting }];
       if (target?.kind !== 'belt') return [];
       feed(target, port.side);
-      return [{ id: machine.id, belt: target.id, product }];
+      return [{ id: machine.id, belt: target.id, product, ...sorting }];
     });
   });
 
@@ -340,6 +351,12 @@ function beltHasRoom(belt: readonly BeltItem[] | undefined, entry = 0): boolean 
 }
 
 const EMPTY_ROUTER: RouterState = { held: null, cursor: 0 };
+
+function withoutItems(stock: Inventory, items: readonly ItemType[]): Inventory {
+  const rest: Partial<Record<ItemType, number>> = { ...stock };
+  for (const item of items) delete rest[item];
+  return rest;
+}
 
 const ANY_RULES: readonly SmartRule[] = [{ mode: 'any' }, { mode: 'any' }, { mode: 'any' }];
 
@@ -684,12 +701,15 @@ function stepLayout(world: World, company: boolean): World {
   }
 
   const producerRecipes = new Map(links.producers.map(producer => [producer.id, producer.recipe]));
-  for (const { id, belt, router, product } of links.outputs) {
-    // Each production port releases its own finished item. Ordinary storage releases mixed stock.
+  for (const { id, belt, router, product, filter, reserved } of links.outputs) {
+    // Each production port releases its own finished item. Ordinary storage releases mixed stock; a dock port
+    // reserved to an item releases only it, and the dock's other ports leave the reserved items alone.
     const fromProduction = product ? production[id] ?? IDLE : null;
+    const stock = reserved ? withoutItems(stocks[id] ?? {}, reserved) : stocks[id] ?? {};
     let item: ItemType | undefined;
     if (product) item = (fromProduction?.output[product] ?? 0) > 0 ? product : undefined;
-    else if (belt === undefined) item = mostStocked(stocks[id] ?? {});
+    else if (filter) item = (stocks[id]?.[filter] ?? 0) > 0 ? filter : undefined;
+    else if (belt === undefined) item = mostStocked(stock);
     else {
       const chain = feedChain(links, belt ?? -1);
       const consumer = chain.stock === null ? undefined : producerRecipes.get(chain.stock);
@@ -697,8 +717,8 @@ function stepLayout(world: World, company: boolean): World {
         const inTransit = chain.belts.reduce<Inventory>(
           (units, conveyor) => (belts[conveyor] ?? []).reduce((total, unit) => addItems(total, unit.item, 1), units), {},
         );
-        item = neededItem(stocks[id] ?? {}, consumer, stocks[chain.stock] ?? {}, inTransit, machines.get(chain.stock)?.level ?? 1);
-      } else item = mostStocked(stocks[id] ?? {});
+        item = neededItem(stock, consumer, stocks[chain.stock] ?? {}, inTransit, machines.get(chain.stock)?.level ?? 1);
+      } else item = mostStocked(stock);
     }
     if (!item || nextItemId >= Number.MAX_SAFE_INTEGER) continue;
     if (router !== undefined ? routers[router]?.held : belt === undefined || !beltHasRoom(belts[belt])) continue;

@@ -932,6 +932,17 @@ export const es: Messages = {
     hint: 'Todo lo demás: objetos que ninguna salida lista. Desbordamiento: solo cuando las otras salidas no pueden tomarlos.',
   },
   replace: { note: (count: number) => `Sustituye ${count} cinta${count > 1 ? 's' : ''} (reembolso a medias, los objetos encima se pierden).` },
+  dock: {
+    upgrade: (level: number) => level === 4 ? 'Añade una salida en el extremo derecho y guarda 8 veces el espacio original.' : 'Añade una salida en el extremo izquierdo y guarda 16 veces el espacio original.',
+    lots: 'Lotes en existencias',
+    lotsOption: (lots: number, units: number) => `${lots} lote${lots > 1 ? 's' : ''} (${units} unidades)`,
+    items: (count: number, max: number) => `Artículos seguidos: ${count} / ${max}`,
+    outputs: 'Salidas reservadas',
+    output: (port: number) => `Salida ${port}`,
+    free: 'Todo lo demás',
+    outputsHint: 'Una salida reservada solo envía su componente; las demás salidas envían todo lo demás.',
+    priority: (percent: number) => `Entregas económicas un ${percent} % más rápidas (descarga prioritaria).`,
+  },
   chips: {
     title: 'Chips propios en los PC',
     intro: 'Sustituye el procesador, la tarjeta gráfica o la memoria comprados por tus propios chips en todo lo que montan tus bancos. El banco no debe tener piezas sustituidas.',
@@ -1051,6 +1062,7 @@ export const es: Messages = {
     dockEffect: (units: number) => `Muelle de recepción: ${units} unidades`,
     rejectionEffect: (every: number) => `Rechazos profesionales: 1 de cada ${every}`,
     mk3Effect: 'Mejora Mk3 de todas las máquinas mejoradas a Mk2',
+    dockHubEffect: 'Muelles de recepción Mk4 y Mk5',
     projects: {
       'assembly-mk2': 'Montaje rápido',
       'testing-mk2': 'Pruebas automatizadas',
@@ -1061,6 +1073,7 @@ export const es: Messages = {
       'advanced-automation': 'Automatización avanzada',
       prototype: 'Prototipo',
       'smart-routing': 'Enrutado inteligente',
+      'dock-hub': 'Plataforma logística',
     },
   },
   updates: {

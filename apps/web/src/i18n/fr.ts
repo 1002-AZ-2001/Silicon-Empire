@@ -940,6 +940,17 @@ export const fr = {
     hint: 'Tout le reste : objets qu’aucune sortie ne liste. Trop-plein : seulement quand les autres sorties ne peuvent pas les prendre.',
   },
   replace: { note: (count: number) => `Remplace ${count} convoyeur${count > 1 ? 's' : ''} (remboursé${count > 1 ? 's' : ''} à moitié, objets dessus perdus).` },
+  dock: {
+    upgrade: (level: number): string => level === 4 ? 'Ajoute une sortie au bout droit et garde 8 fois la place d’origine.' : 'Ajoute une sortie au bout gauche et garde 16 fois la place d’origine.',
+    lots: 'Lots gardés en stock',
+    lotsOption: (lots: number, units: number) => `${lots} lot${lots > 1 ? 's' : ''} (${units} unités)`,
+    items: (count: number, max: number) => `Articles suivis : ${count} / ${max}`,
+    outputs: 'Sorties réservées',
+    output: (port: number) => `Sortie ${port}`,
+    free: 'Tout le reste',
+    outputsHint: 'Une sortie réservée n’envoie que son composant ; les autres sorties envoient tout le reste.',
+    priority: (percent: number) => `Livraisons économiques ${percent} % plus rapides (déchargement prioritaire).`,
+  },
   chips: {
     title: 'Puces maison dans les PC',
     intro: 'Remplacez le processeur, la carte graphique ou la mémoire achetés par vos propres puces dans tout ce que vos établis assemblent. L’établi doit être vide des pièces remplacées.',
@@ -1059,6 +1070,7 @@ export const fr = {
     dockEffect: (units: number) => `Quai de réception\u2009: ${units} unités`,
     rejectionEffect: (every: number) => `Rebuts professionnels\u2009: 1 sur ${every}`,
     mk3Effect: 'Amélioration Mk3 de toutes les machines améliorées en Mk2',
+    dockHubEffect: 'Quais de réception Mk4 et Mk5',
     projects: {
       'assembly-mk2': 'Assemblage rapide',
       'testing-mk2': 'Tests automatisés',
@@ -1069,6 +1081,7 @@ export const fr = {
       'advanced-automation': 'Automatisation avancée',
       prototype: 'Prototype',
       'smart-routing': 'Routage intelligent',
+      'dock-hub': 'Plateforme logistique',
     },
   },
   updates: {

@@ -559,7 +559,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.energy;
     withoutAlternates(plain.world);
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(29);
+    expect(SAVE_VERSION).toBe(30);
   });
 });
 
@@ -801,5 +801,20 @@ describe('répartiteur intelligent et revente dans la sauvegarde', () => {
     oversold.world.ledger.refunded = { 'quartz-sand': 5 };
     expect(decodeSave(oversold)).toBeNull();
     expect(decodeSave({ ...JSON.parse(JSON.stringify(record)), version: 28 })).toEqual(record);
+  });
+});
+
+describe('quais de réception v0.30.0 dans la sauvegarde', () => {
+  it('garde les sorties réservées et les lots de réassort, et relit une sauvegarde v29', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build', type: 'receiving', x: 10, y: 10, rotation: 0 });
+    world = run(world, { kind: 'upgrade', id: 1 });
+    world = run(world, { kind: 'set-output-filter', id: 1, port: 0, item: 'carton' });
+    world = run(world, { kind: 'set-restock', id: 1, items: ['carton', 'cpu-8c'], lots: 4 });
+    const saved: SaveRecord = { ...record, world };
+    expect(decodeSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    const forged = JSON.parse(JSON.stringify(saved));
+    forged.world.machines[0].outputFilters = ['carton', null, null];
+    expect(decodeSave(forged)).toBeNull();
+    expect(decodeSave({ ...JSON.parse(JSON.stringify(record)), version: 29 })).toEqual(record);
   });
 });
