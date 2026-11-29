@@ -9,7 +9,7 @@ import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 import type { ComponentMachine } from '@silicon-empire/game-data';
 
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -976,7 +976,39 @@ function migrateV25(value: unknown): z.input<typeof saveV26> | null {
 }
 
 const worldV26 = saveV26.shape.world.shape;
-const machinesV27 = z.array(worldV26.machines.element.extend({
+const productionStateV26 = worldV26.production.valueType;
+/** Cadence steps of the v0.27.0 release, replaced by the free clock speed of v0.28.0. */
+const CADENCES_V27 = [50, 75, 100, 125, 150] as const;
+const layoutV27 = {
+  machines: z.array(worldV26.machines.element.extend({
+    cadence: z.union(CADENCES_V27.map(value => z.literal(value))).optional(),
+    alternateRecipe: z.literal(true).optional(),
+  })).max(WORKSHOP.columns * WORKSHOP.rows),
+  production: z.record(machineId, productionStateV26.extend({
+    batch: productionStateV26.shape.batch.unwrap().extend({ duration: count.optional() }).nullable(),
+  })),
+  finished: inventory.optional(),
+};
+
+/** Version 27 (v0.27.0): machine cadence and recipe variant, original batch durations, finished units per layout. */
+const saveV27 = z.strictObject({
+  version: z.literal(27),
+  ...header,
+  world: z.strictObject({
+    ...worldV26,
+    ...layoutV27,
+    sites: z.array(worldV26.sites.element.extend(layoutV27)).max(REGION_IDS.length),
+  }),
+});
+
+/** Existing layouts run at normal cadence with the standard recipe. */
+function migrateV26(value: unknown): z.input<typeof saveV27> | null {
+  const v26 = saveV26.safeParse(value);
+  return v26.success ? { ...v26.data, version: 27 } : null;
+}
+
+const worldV27 = saveV27.shape.world.shape;
+const machinesV28 = z.array(worldV26.machines.element.extend({
   clock: z.int().min(CLOCK.min).max(maxClock(CLOCK.maxModules)).optional(),
   modules: z.int().min(1).max(CLOCK.maxModules).optional(),
   alternate: z.literal(true).optional(),
@@ -984,14 +1016,14 @@ const machinesV27 = z.array(worldV26.machines.element.extend({
 const projectId = z.enum([...RESEARCH_IDS, PROTOTYPE]);
 const componentMachine = z.enum(COMPONENT_MACHINES as [ComponentMachine, ...ComponentMachine[]]);
 
-/** Version 27 (v0.27.0): clock speeds, cadence modules, alternative recipes and prototypes. */
-const saveV27 = z.strictObject({
+/** Version 28 (v0.28.0): free clock speed and cadence modules, alternative recipes and prototypes. */
+const saveV28 = z.strictObject({
   version: z.literal(SAVE_VERSION),
   ...header,
   world: z.strictObject({
-    ...worldV26,
-    machines: machinesV27,
-    sites: z.array(worldV26.sites.element.extend({ machines: machinesV27 })).max(REGION_IDS.length),
+    ...worldV27,
+    machines: machinesV28,
+    sites: z.array(worldV27.sites.element.extend({ machines: machinesV28 })).max(REGION_IDS.length),
     research: worldV26.research.extend({
       active: projectId.nullable(),
       delivered: z.partialRecord(projectId, inventory),
@@ -1002,15 +1034,36 @@ const saveV27 = z.strictObject({
   }),
 });
 
-/** Machines run at 100 % with the standard recipe; no prototype was analysed before v0.27.0. */
-function migrateV26(value: unknown): z.input<typeof saveV27> | null {
-  const v26 = saveV26.safeParse(value);
-  if (!v26.success) return null;
-  const { world } = v26.data;
-  return { ...v26.data, version: SAVE_VERSION, world: { ...world, research: { ...world.research, alternates: [], offer: [] } } };
+type MachineV27 = z.output<typeof layoutV27.machines>[number];
+
+/**
+ * A v0.27.0 cadence becomes the same clock speed; above 100 % it comes with the cadence module it needs,
+ * given. The press and etcher variants of v0.27.0 are the alternatives every company has.
+ */
+function machineV28({ cadence, alternateRecipe, ...machine }: MachineV27) {
+  return {
+    ...machine,
+    ...(cadence !== undefined && cadence !== CLOCK.base ? { clock: cadence } : {}),
+    ...(cadence !== undefined && cadence > CLOCK.base ? { modules: 1 } : {}),
+    ...(alternateRecipe ? { alternate: true as const } : {}),
+  };
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26];
+function migrateV27(value: unknown): z.input<typeof saveV28> | null {
+  const v27 = saveV27.safeParse(value);
+  if (!v27.success) return null;
+  const { world } = v27.data;
+  return {
+    ...v27.data, version: SAVE_VERSION,
+    world: {
+      ...world, machines: world.machines.map(machineV28),
+      sites: world.sites.map(site => ({ ...site, machines: site.machines.map(machineV28) })),
+      research: { ...world.research, alternates: [], offer: [] },
+    },
+  };
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26, migrateV27];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -1023,7 +1076,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV27.safeParse(current);
+  const decoded = saveV28.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

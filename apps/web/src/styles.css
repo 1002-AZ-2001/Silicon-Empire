@@ -755,17 +755,6 @@ kbd {
 
 .order-form .button { justify-content: center; width: 100%; }
 .order-hint { font-size: .76rem; }
-.planner-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
-.planner-fields select { min-width: 0; }
-.planner-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-block: 14px; }
-.planner-metrics .machine-stats { margin: 0; }
-.planner-diagnosis { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
-.planner-issue { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-block: 8px; }
-.planner-issue p { display: grid; gap: 3px; }
-.planner-issue small { color: var(--muted); }
-@media (max-width: 640px) {
-  .planner-fields, .planner-metrics { grid-template-columns: 1fr; }
-}
 .rotate-button kbd { margin-left: auto; }
 
 .placement-status, .workshop-feedback {
@@ -1220,6 +1209,9 @@ kbd {
 
 /* v0.27.0: clock speed, alternative recipes, planner. */
 .clock-form input[type="range"] { width: 100%; accent-color: var(--lime); }
+.clock-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.clock-presets .button { width: auto; flex: 1 1 0; min-width: 0; padding: 4px 6px; }
+.clock-presets .button[aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
 .clock-modules { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .recipe-summary { display: block; font-size: 12px; color: var(--muted, #a9b7ae); }
 .offer-list { display: grid; gap: 8px; margin: 6px 0; padding: 0; list-style: none; }
@@ -1231,3 +1223,7 @@ kbd {
 .planner-options { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; border: 1px solid var(--line); border-radius: 4px; }
 .planner-options label { display: flex; align-items: center; gap: 6px; }
 .planner-table img { width: 16px; height: 16px; vertical-align: middle; image-rendering: pixelated; }
+.planner-diagnosis { display: grid; gap: 6px; margin-top: 8px; }
+.planner-issue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 4px; }
+.planner-issue p { display: grid; gap: 2px; margin: 0; }
+.planner-issue small { color: var(--muted); }

@@ -292,6 +292,17 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   const setModules = (id: number, modules: number) => report(dispatch({ kind: 'set-modules', id, modules }));
   const setRecipe = (id: number, alternate: boolean) => report(dispatch({ kind: 'set-recipe', id, alternate }));
   const chooseAlternate = (machine: ComponentMachine) => report(dispatch({ kind: 'choose-alternate', machine }));
+  /** Selects a machine of the layout shown and centres the map on it. */
+  function inspectMachine(id: number) {
+    const machine = view().machines.find(candidate => candidate.id === id);
+    if (!machine) return;
+    const { x, y, width, height } = footprintOf(machine);
+    store.setState({
+      tool: 'inspect', selectedId: id, selectedParcel: null, focus: { x: x + width / 2, y: y + height / 2 },
+      hover: null, line: null, area: null, moving: null, feedback: null,
+    });
+  }
+
   /** Units a machine really finished over the last simulated minute, null while measuring. */
   const measuredRate = (id: number) => simulation.rates.perMinute(id, simulation.getSnapshot().tick);
 
@@ -318,26 +329,6 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   function setProductModel(id: number, model: ProductModel) {
     const result = dispatch({ kind: 'set-product-model', id, model });
     store.setState({ feedback: result.ok ? null : { kind: 'error', message: errorMessage(result.reason) } });
-  }
-
-  function setCadence(id: number, cadence: ProductionCadence) {
-    const result = dispatch({ kind: 'set-cadence', id, cadence });
-    store.setState({ feedback: result.ok ? null : { kind: 'error', message: errorMessage(result.reason) } });
-  }
-
-  function setAlternateRecipe(id: number, alternate: boolean) {
-    const result = dispatch({ kind: 'set-alternate-recipe', id, alternate });
-    store.setState({ feedback: result.ok ? null : { kind: 'error', message: errorMessage(result.reason) } });
-  }
-
-  function inspectMachine(id: number) {
-    const machine = view().machines.find(candidate => candidate.id === id);
-    if (!machine) return;
-    const { x, y, width, height } = footprintOf(machine);
-    store.setState({
-      tool: 'inspect', selectedId: id, selectedParcel: null, focus: { x: x + width / 2, y: y + height / 2 },
-      hover: null, line: null, area: null, moving: null, feedback: null,
-    });
   }
 
   function changeSale(model?: ProductModel) {
@@ -621,7 +612,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
 
   return {
     store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, launchCampaign, setPriority, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
-    setClock, setModules, setRecipe, chooseAlternate, measuredRate,
+    setClock, setModules, setRecipe, chooseAlternate, measuredRate, inspectMachine,
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,

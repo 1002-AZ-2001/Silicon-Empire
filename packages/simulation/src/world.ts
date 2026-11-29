@@ -125,7 +125,7 @@ export interface Ledger {
 
 /** State of a production machine. Its input buffer is its entry in `stocks`. */
 export interface ProductionState {
-  /** Inputs are already consumed. Batches saved before v0.27 lack the original duration. */
+  /** Unit being made: its inputs are already consumed. Batches saved before v0.27.0 lack their full duration. */
   readonly batch: { readonly item: ItemType; readonly remaining: number; readonly duration?: number } | null;
   /** Finished units waiting for the output port. */
   readonly output: Inventory;
@@ -155,7 +155,7 @@ export interface World {
   readonly routers: Readonly<Record<string, RouterState>>;
   /** Production machine states by machine id. Idle machines with an empty output are absent. */
   readonly production: Readonly<Record<string, ProductionState>>;
-  /** Units that have reached the finished buffer of a machine on this layout. */
+  /** Units that have reached the finished buffer of a machine on this layout (v0.27.0). */
   readonly finished?: Inventory;
   readonly progress: Progress;
   readonly sales: Sales;
@@ -702,22 +702,6 @@ export function checkPurchase(world: World, id: number, lines: readonly Purchase
 
 export function checkOrder(world: World, id: number, item: ItemType, supplier: SupplierId = 'express'): CommandError | null {
   return checkPurchase(world, id, [{ item, supplier, lots: 1 }]);
-}
-
-export function machineRecipe(
-  world: Pick<World, 'design' | 'progress'>, machine: Pick<Machine, 'type' | 'model' | 'ore' | 'alternateRecipe'>,
-): Recipe | undefined {
-  if (machine.alternateRecipe) return ALTERNATE_RECIPES[machine.type];
-  return recipeOf(machine.type, machine.model, world.design, eraOf(world.progress), chipsOf(world.progress), machine.ore);
-}
-
-export function checkAlternateRecipe(world: World, machine: Machine, alternate: boolean): CommandError | null {
-  if (!ALTERNATE_RECIPES[machine.type]) return 'recipe-unavailable';
-  const recipe = machineRecipe(world, { ...machine, alternateRecipe: alternate ? true : undefined });
-  if (!recipe) return 'recipe-unavailable';
-  if ((machine.alternateRecipe === true) === alternate) return null;
-  if (world.production[machine.id]?.batch) return 'production-busy';
-  return fitsInputStock(recipe, world.stocks[machine.id] ?? {}) ? null : 'incompatible-inputs';
 }
 
 /** A model switch keeps the existing stock and cannot change a running or finished batch. */
@@ -1470,6 +1454,7 @@ export function withRequiredStaff(world: World): World {
 
 /** True when both worlds hold the same layout, money and units, whatever their tick. */
 export function sameContents(a: World, b: World): boolean {
+  // Sites abroad count too: a change on a site's layout is a change of the company.
   const sameSites = a.sites.length === b.sites.length && a.sites.every((site, index) => {
     const other = b.sites[index];
     return other && site.region === other.region && SITE_LAYOUT_KEYS.every(key => site[key] === other[key]);

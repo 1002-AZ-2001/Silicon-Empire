@@ -141,7 +141,7 @@ describe('taux et planificateur', () => {
     expect(bought.purchases.map(line => [line.item, line.perMinute])).toEqual([['ceramic-powder', 10], ['copper-foil', 5]]);
     const film = planProduction(world, 'capacitor-reel', 4, { alternates: ['capacitor-press'], make: ['copper-foil'] });
     expect(film.steps.find(step => step.item === 'capacitor-reel')?.alternate).toBe(true);
-    expect(film.steps.find(step => step.item === 'copper-foil')?.perMinute).toBe(12);
+    expect(film.steps.find(step => step.item === 'copper-foil')?.perMinute).toBe(8);
   });
 
   it('dresse le bilan nominal de l’usine', () => {

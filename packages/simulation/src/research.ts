@@ -1,5 +1,5 @@
 import {
-  CAPACITY_UPGRADES, COMPONENT_MACHINES, DOCK_CAPACITY_FACTOR, MACHINES, PROTOTYPE, PROTOTYPES, REFINERS, RESEARCH, RESEARCH_IDS, TRANSFER, UPGRADE_COSTS, UTILITY_UPGRADES,
+  CAPACITY_UPGRADES, COMPONENT_MACHINES, DOCK_CAPACITY_FACTOR, FREE_ALTERNATES, MACHINES, PROTOTYPE, PROTOTYPES, REFINERS, RESEARCH, RESEARCH_IDS, TRANSFER, UPGRADE_COSTS, UTILITY_UPGRADES,
 } from '@silicon-empire/game-data';
 import type { ComponentMachine, ItemType, MachineLevel, MachineType, ProjectId, Recipe, ResearchId, UpgradeLevel } from '@silicon-empire/game-data';
 import type { Inventory } from './inventory';
@@ -25,14 +25,21 @@ export interface ResearchState {
 
 export const NO_RESEARCH: ResearchState = { active: null, delivered: {}, analysing: null, completed: [], alternates: [], offer: [] };
 
-/** Alternatives a mode can unlock: every one in a career, the refiners' elsewhere, none to unlock in a sandbox. */
+/**
+ * Alternatives a mode can unlock with prototypes: the others than the free ones in a career, the refiners'
+ * elsewhere, none in a sandbox where everything is open.
+ */
 export function alternatePool(progress: Progress): readonly ComponentMachine[] {
   if (progress.sandbox) return [];
-  return progress.career ? COMPONENT_MACHINES : REFINERS;
+  return progress.career ? COMPONENT_MACHINES.filter(machine => !isFree(machine)) : REFINERS;
+}
+
+function isFree(machine: ComponentMachine): boolean {
+  return (FREE_ALTERNATES as readonly ComponentMachine[]).includes(machine);
 }
 
 export function alternateUnlocked(progress: Progress, research: ResearchState, machine: ComponentMachine): boolean {
-  return progress.sandbox || research.alternates.includes(machine);
+  return progress.sandbox || isFree(machine) || research.alternates.includes(machine);
 }
 
 /** Prototypes analysed so far, including one whose offer waits for a choice. */
