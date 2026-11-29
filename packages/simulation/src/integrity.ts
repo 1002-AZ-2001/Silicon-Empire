@@ -1,5 +1,5 @@
 import {
-  CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
+  CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PRODUCTION_CADENCES, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
   CLOCK, PROTOTYPE, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
 } from '@silicon-empire/game-data';
@@ -24,7 +24,7 @@ import { initialParcelsOf, landConnected, landSpent, ownsFootprint, ownsTile } f
 import { HOME_ONLY_MACHINES, allMachines, layoutsOf } from './sites';
 import { MAX_TRANSFER_TICKS, placeOf, validRoute } from './transfers';
 import type { Place } from './transfers';
-import { MERGER_INPUTS, ROUTER_SIDES, depositAt, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, validHouseChips } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, depositAt, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineRecipe, machineUnlocked, validHouseChips } from './world';
 import type { Machine, World } from './world';
 
 /** Milestones were completed in an order the rules allow, and deliveries match the remaining costs. */
@@ -398,9 +398,10 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     }
     held = mergeInventories(held, state.output);
     if (state.batch) {
-      const { item, remaining } = state.batch;
+      const { item, remaining, duration } = state.batch;
       if (item !== recipe.output && item !== rejected) return null;
-      if (!Number.isInteger(remaining) || remaining < 0 || remaining > recipe.ticks) return null;
+      if (duration !== undefined && (!Number.isSafeInteger(duration) || duration < 1)) return null;
+      if (!Number.isSafeInteger(remaining) || remaining < 0 || remaining > (duration ?? recipe.ticks)) return null;
       held = addItems(held, item, 1);
     }
   }
@@ -516,6 +517,7 @@ export function checkIntegrity(world: World): boolean {
     machine.id === delivery.dockId && machine.type === 'receiving')))) return false;
 
   const { purchased, produced, consumed, delivered, discarded } = world.ledger;
+  const finished = layouts.reduce<Inventory>((total, layout) => mergeInventories(total, layout.finished ?? {}), {});
   const entered = [purchased, produced, world.progress.career?.abroad.imported ?? {}].reduce(mergeInventories, {});
   const left = [held, discarded, consumed, delivered, shipped, world.progress.career?.marketShipped ?? {}].reduce(mergeInventories, {});
   const completedCosts = world.progress.completed.map(id => MILESTONES[id].cost);
@@ -528,5 +530,6 @@ export function checkIntegrity(world: World): boolean {
   const deliveredToMilestones = [...completedCosts, ...Object.values(world.progress.delivered), ...researchCosts]
     .reduce<Inventory>((total, inventory) => mergeInventories(total, inventory ?? {}), {});
   return ITEM_TYPES.every((item: ItemType) =>
-    (entered[item] ?? 0) === (left[item] ?? 0) && (deliveredToMilestones[item] ?? 0) === (delivered[item] ?? 0));
+    (entered[item] ?? 0) === (left[item] ?? 0) && (deliveredToMilestones[item] ?? 0) === (delivered[item] ?? 0) &&
+    (finished[item] ?? 0) <= (produced[item] ?? 0));
 }

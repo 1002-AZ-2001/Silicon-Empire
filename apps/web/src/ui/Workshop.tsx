@@ -45,6 +45,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
   // A resumed workshop starts paused so the player can look around first.
   const [controls] = useState(() => createWorkshopControls(simulation, session.savedAt === null ? 1 : 0));
   const world = useWorld(simulation);
+  const outputSample = useProductionSample(world);
   const demolition = useStore(controls.store, state => state.demolition);
   const speed = useStore(controls.store, state => state.speed);
   const progressionOpen = useStore(controls.store, state => state.progressionOpen);
@@ -71,6 +72,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
   const previousUtilities = useRef(world.utilities);
   const [designerOpen, setDesignerOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [plannerOpen, setPlannerOpen] = useState(false);
   const completedCount = useRef(world.progress.completed.length);
   const researchCount = useRef(world.research.completed.length);
   const previousStaff = useRef(world.staff);
@@ -376,6 +378,7 @@ export function Workshop({ session, onMenu }: { session: WorkshopSession; onMenu
         <button type="button" className="button" onClick={() => controls.store.setState({ companyOpen: true })}>{t.workshop.company}</button>
         <button type="button" className="button" onClick={() => controls.store.setState({ staffOpen: true })}>{t.workshop.staff}</button>
         <button type="button" className="button" onClick={() => controls.store.setState({ salesOpen: true })}>{t.trade.title}</button>
+        <button type="button" className="button" onClick={() => setPlannerOpen(true)}>{t.planner.title}</button>
         {modelUnlocked(world.progress, 'custom') && (
           <button type="button" className="button" onClick={() => setDesignerOpen(true)}>{t.design.title}</button>
         )}

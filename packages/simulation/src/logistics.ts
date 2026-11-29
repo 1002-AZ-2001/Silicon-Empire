@@ -20,7 +20,7 @@ import { advanceEnergy, advanceUtilities, brokenDown, monthlyPowerBill, powerRat
 import { regionalMaterialPercent, regionalPayroll, siteView, withSite } from './sites';
 import { placeOf, transferCost, transferTicks } from './transfers';
 import { plantMorale, poolSizeOf, rejectionFor, staffRested } from './rooms';
-import { MERGER_INPUTS, ROUTER_SIDES, dockSpace, footprintOf, layersOf, orderCost, scarceItems } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, dockSpace, footprintOf, layersOf, machineRecipe, orderCost, scarceItems } from './world';
 import type { BeltItem, Ledger, Machine, Placement, ProductionState, RouterState, Tile, World } from './world';
 
 const STEPS: readonly Tile[] = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
@@ -382,6 +382,7 @@ function stepLayout(world: World, company: boolean): World {
   let stocks = world.stocks;
   let routers = world.routers;
   let production = world.production;
+  let finished = world.finished;
   let progress = world.progress;
   let sales = world.sales;
   let research: ResearchState = world.research;
@@ -621,6 +622,7 @@ function stepLayout(world: World, company: boolean): World {
     const machine = machines.get(id);
     if (batch && batch.remaining === 0 && (output[batch.item] ?? 0) < PRODUCTION.outputCapacity) {
       output = addItems(output, batch.item, 1);
+      finished = addItems(finished ?? {}, batch.item, 1);
       batch = null;
       // Each finished batch wears the machine, up to the breakdown.
       if (world.utilities.enabled && machine) {
@@ -641,7 +643,7 @@ function stepLayout(world: World, company: boolean): World {
         consumed: mergeInventories(ledger.consumed, recipe.inputs),
         produced: addItems(ledger.produced, item, 1),
       });
-      batch = { item, remaining: duration };
+      batch = { item, remaining: duration, duration };
     }
     if (batch !== previous.batch || output !== previous.output) setProduction(id, { batch, output });
   }
@@ -775,6 +777,7 @@ function stepLayout(world: World, company: boolean): World {
 
   return {
     ...world, tick, capitalCents, belts, stocks, routers, production, progress, sales, deliveries, research, staff, ledger, nextItemId,
+    ...(finished ? { finished } : {}),
     energy: advanceEnergy(world),
     wear, utilities, transfers,
   };
@@ -811,7 +814,7 @@ export function productionStatus(world: World, id: number): ProductionStatus {
     return staffRequired(world.progress) && !operatorOf(world.staff, id) ? 'unstaffed' : 'starved';
   }
   if (batch.remaining > 0) return 'working';
-  const rejected = machine && recipeOf(machine.type, machine.model)?.rejection?.item;
+  const rejected = machine && machineRecipe(world, machine)?.rejection?.item;
   return batch.item === rejected ? 'reject-blocked' : 'blocked';
 }
 

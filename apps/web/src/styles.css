@@ -755,6 +755,17 @@ kbd {
 
 .order-form .button { justify-content: center; width: 100%; }
 .order-hint { font-size: .76rem; }
+.planner-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+.planner-fields select { min-width: 0; }
+.planner-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-block: 14px; }
+.planner-metrics .machine-stats { margin: 0; }
+.planner-diagnosis { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
+.planner-issue { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-block: 8px; }
+.planner-issue p { display: grid; gap: 3px; }
+.planner-issue small { color: var(--muted); }
+@media (max-width: 640px) {
+  .planner-fields, .planner-metrics { grid-template-columns: 1fr; }
+}
 .rotate-button kbd { margin-left: auto; }
 
 .placement-status, .workshop-feedback {

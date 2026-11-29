@@ -6,7 +6,7 @@ import {
 import {
   MERGER_INPUTS, ROUTER_SIDES, alternateUnlocked, batchTicks, filterSlots, checkRoute, layoutAt, machineRecipe, rampedLineCost, lineRamps, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
-  parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
+  machineRecipe, parcelPrice, productionStatus, rejectionFor, unitsPerMinute, upgradeCost, roomOfMachine, routerLinks,
   buildCost, holdCapacity, solarPercent, regionalMaterialPercent, scarceItems, upgradeUnlocked,
 } from '@silicon-empire/simulation';
 import { useState } from 'react';
@@ -238,7 +238,7 @@ function PowerDetails({ world, machine, controls }: { world: World; machine: Mac
 }
 
 function ProductionDetails({ world, machine, controls }: { world: World; machine: Machine; controls: WorkshopControls }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const model = machine.model ?? 'office';
   const recipe = machineRecipe(world, { ...machine, model });
   if (!recipe) return null;
@@ -248,11 +248,18 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
   const changeBlocked = canChange ? null : options.find(option => option.error !== null)?.error;
   const stock = world.stocks[machine.id] ?? {};
   const state = world.production[machine.id];
-  // Mk2 machines start their batches with half the recipe time.
   const operator = operatorOf(world.staff, machine.id);
-  const duration = productionTicks(world, machine, recipe, operator?.skill) ?? batchTicks(recipe, machine, operator?.skill);
+  const nextDuration = productionTicks(world, machine, recipe, operator?.skill);
+  const duration = state?.batch?.duration ?? Math.max(
+    state?.batch?.remaining ?? 0, nextDuration ?? batchTicks(recipe, machine, operator?.skill),
+  );
   const done = state?.batch ? Math.max(0, duration - state.batch.remaining) : 0;
   const every = rejectionFor(world, machine, recipe);
+  const rate = nextDuration === null ? null : unitsPerMinute(nextDuration, every);
+  const formatRate = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const isAlternate = machine.alternateRecipe === true;
+  const hasAlternate = !!ALTERNATE_RECIPES[machine.type];
+  const recipeError = hasAlternate ? checkAlternateRecipe(world, machine, !isAlternate) : null;
   const output = state?.output[recipe.output] ?? 0;
   const rejection = recipe.rejection;
   const rejectPort = rejection && portConnections(world, machine).find(port => port.kind === 'reject');
@@ -279,6 +286,29 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
           {changeBlocked && <p className="order-hint" id="model-switch-help">{t.errors[changeBlocked]}</p>}
         </div>
       )}
+      <div className="order-form production-settings">
+        <label>
+          <span>{t.planner.cadence}</span>
+          <select aria-label={t.planner.cadence} value={machine.cadence ?? DEFAULT_CADENCE}
+            onChange={event => controls.setCadence(machine.id, Number(event.target.value) as ProductionCadence)}>
+            {PRODUCTION_CADENCES.map(cadence => <option key={cadence} value={cadence}>{cadence}&#8201;%</option>)}
+          </select>
+        </label>
+        {hasAlternate && (
+          <label>
+            <span>{t.planner.variant}</span>
+            <select aria-label={t.planner.variant} value={isAlternate ? 'alternate' : 'standard'} disabled={recipeError !== null}
+              aria-describedby={recipeError ? 'recipe-switch-help' : undefined}
+              onChange={event => controls.setAlternateRecipe(machine.id, event.target.value === 'alternate')}>
+              <option value="standard">{t.planner.standard}</option>
+              <option value="alternate">{t.planner.alternate}</option>
+            </select>
+          </label>
+        )}
+        {recipeError && <p className="order-hint" id="recipe-switch-help">
+          {recipeError === 'production-busy' ? t.planner.finishBatch : t.errors[recipeError]}
+        </p>}
+      </div>
       <dl className="machine-stats logistics-stats">
         <div><dt>{t.inspector.state}</dt><dd className={`production-${status}`}>{t.production.status[status]}</dd></div>
         <div>
@@ -286,6 +316,7 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
           <dd><progress max={duration} value={done} aria-label={t.production.progress} /> {Math.floor(done * 100 / duration)}&#8201;%</dd>
         </div>
         <div><dt>{t.production.level}</dt><dd>Mk{machine.level ?? 1}</dd></div>
+        <div><dt>{t.planner.machineRate}</dt><dd>{rate === null ? '—' : t.planner.perMinute(formatRate.format(rate))}</dd></div>
         <div>
           <dt>{t.production.operator}</dt>
           <dd>

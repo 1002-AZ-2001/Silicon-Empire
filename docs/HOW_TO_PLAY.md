@@ -56,6 +56,8 @@ La machine produit, le quai d’expédition vend : le capital monte. Le panneau 
 - **Recettes alternatives** : au laboratoire, analysez un **prototype** ; choisissez une des deux recettes proposées, puis activez-la dans l’inspecteur d’une machine vide.
 - **Planificateur** : indiquez un produit et un débit par minute ; il donne les machines, leur cadence, les achats et la puissance. L’onglet Bilan compare ce que l’usine produit et consomme.
 - **Statistiques** : la barre du haut montre les revenus et dépenses du mois, la production par minute et l’énergie.
+- **Planificateur**. Choisissez un produit, une recette, une cadence et une cible par minute. Le panneau calcule les besoins en matières et en machines, puis montre le débit observé sur le site. Dans le diagnostic, **Voir** sélectionne la machine et centre la carte dessus.
+- **Cadence et recettes**. Inspectez une machine pour changer la cadence de ses prochains lots. La presse et la graveuse ont une recette alternative. Attendez que le lot se termine et que le stock d’entrée convienne aux nouvelles proportions pour changer de recette.
 - **Quais Mk2 et Mk3** : avec l’Automatisation puis la Robotique, un quai de réception gagne une sortie et double sa place à chaque niveau ; un quai d’expédition gagne une entrée et rassemble deux fois plus d’unités pour une route.
 - **Personnel** : embaucher des opérateurs et les affecter aux machines de PC pour accélérer les lots.
 - **Pièces** : murs, portes et mobilier créent des salles de repos, des bureaux ou des salles blanches aux effets utiles. Des **plantes vertes** dans un bureau ou une salle de repos remontent le moral à chaque paie.

@@ -74,6 +74,8 @@ interface WorkshopUi {
   rotation: Rotation;
   hover: Tile | null;
   selectedId: number | null;
+  /** Centre of an equipment footprint, requested by a panel. */
+  focus: Tile | null;
   /** Parcel not owned yet, picked on the map to see its price. */
   selectedParcel: number | null;
   /** Buildings waiting for the demolition to be confirmed. */
@@ -139,6 +141,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     rotation: 0,
     hover: null,
     selectedId: null,
+    focus: null,
     selectedParcel: null,
     demolition: [],
     area: null,
@@ -315,6 +318,26 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   function setProductModel(id: number, model: ProductModel) {
     const result = dispatch({ kind: 'set-product-model', id, model });
     store.setState({ feedback: result.ok ? null : { kind: 'error', message: errorMessage(result.reason) } });
+  }
+
+  function setCadence(id: number, cadence: ProductionCadence) {
+    const result = dispatch({ kind: 'set-cadence', id, cadence });
+    store.setState({ feedback: result.ok ? null : { kind: 'error', message: errorMessage(result.reason) } });
+  }
+
+  function setAlternateRecipe(id: number, alternate: boolean) {
+    const result = dispatch({ kind: 'set-alternate-recipe', id, alternate });
+    store.setState({ feedback: result.ok ? null : { kind: 'error', message: errorMessage(result.reason) } });
+  }
+
+  function inspectMachine(id: number) {
+    const machine = view().machines.find(candidate => candidate.id === id);
+    if (!machine) return;
+    const { x, y, width, height } = footprintOf(machine);
+    store.setState({
+      tool: 'inspect', selectedId: id, selectedParcel: null, focus: { x: x + width / 2, y: y + height / 2 },
+      hover: null, line: null, area: null, moving: null, feedback: null,
+    });
   }
 
   function changeSale(model?: ProductModel) {

@@ -207,6 +207,10 @@ export class WorkshopScene extends Phaser.Scene {
         this.drawEquipment(this.world());
         this.resetView();
       }
+      if (state.focus && state.focus !== previous.focus) {
+        this.center = { x: state.focus.x * TILE, y: state.focus.y * TILE };
+        this.syncCamera();
+      }
       if (state.hover !== previous.hover || state.tool !== previous.tool || state.line !== previous.line ||
           state.rotation !== previous.rotation || state.selectedId !== previous.selectedId ||
           state.selectedParcel !== previous.selectedParcel || state.area !== previous.area ||
