@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0 — Cadences et planificateur de production
+
+- Réglez chaque machine de production de 50 à 150 % dans l’inspecteur. Sa demande électrique s’ajuste avec la cadence. Le lot en cours garde sa durée et les suivants utilisent le nouveau réglage.
+- La presse à condensateurs peut économiser de la céramique. La graveuse peut employer moins de cuivre et davantage de stratifié. Les recettes alternatives gardent le même produit et la même sortie.
+- Le planificateur indique le nombre de machines Mk1, la puissance et les entrées par minute pour atteindre une cible. Il compare ces estimations au débit observé sur le site et peut mener à la machine qui manque de pièces, de courant ou de place en sortie.
+- Les unités sont comptées lorsqu’elles entrent dans le tampon de sortie. Le format v27 conserve les cadences, les variantes, les durées des lots et les compteurs de chaque site. Les ateliers existants reprennent avec leurs réglages standard.
+
 ## 0.26.0 — Terrain, vues et extraction
 
 - **Acheter son terrain d’abord** : comme dans une simulation de vie, une nouvelle partie commence sur la carte de Valmont. Cinq terrains sont à vendre, de 10 000 € à 20 000 €, avec leur taille et leurs atouts : autoroute (livraisons économiques 25 % plus rapides), rivière (électricité du réseau 25 % moins chère), gisements. L’ancien atelier garde le terrain et le capital des versions précédentes. Ce qui reste du budget de départ devient le capital ; en carrière, la ville accorde 20 000 € pour le terrain.

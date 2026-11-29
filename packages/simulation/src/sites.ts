@@ -15,6 +15,7 @@ export interface Site {
   readonly belts: World['belts'];
   readonly routers: World['routers'];
   readonly production: World['production'];
+  readonly finished?: World['finished'];
   readonly floors: World['floors'];
   readonly parcels: World['parcels'];
   readonly cables: World['cables'];
@@ -22,7 +23,7 @@ export interface Site {
 }
 
 /** Fields of a world that belong to one site. */
-export const SITE_LAYOUT_KEYS = ['machines', 'stocks', 'belts', 'routers', 'production', 'floors', 'parcels', 'cables', 'energy'] as const;
+export const SITE_LAYOUT_KEYS = ['machines', 'stocks', 'belts', 'routers', 'production', 'finished', 'floors', 'parcels', 'cables', 'energy'] as const;
 
 /** Buildings that only exist at the home workshop. */
 export const HOME_ONLY_MACHINES: readonly MachineType[] = ['headquarters', 'lab'];
@@ -46,7 +47,7 @@ export function siteView(world: World, region: RegionId): World {
   if (!site) throw new RangeError(`Site absent : ${region}.`);
   return {
     ...world, machines: site.machines, stocks: site.stocks, belts: site.belts, routers: site.routers, production: site.production,
-    floors: site.floors, parcels: site.parcels, cables: site.cables, energy: site.energy, region,
+    finished: site.finished, floors: site.floors, parcels: site.parcels, cables: site.cables, energy: site.energy, region,
   };
 }
 
@@ -56,14 +57,17 @@ export function withSite(world: World, view: World): World {
   if (!region) return view;
   const site: Site = {
     region, machines: view.machines, stocks: view.stocks, belts: view.belts, routers: view.routers, production: view.production,
+    ...(view.finished ? { finished: view.finished } : {}),
     floors: view.floors, parcels: view.parcels, cables: view.cables, energy: view.energy,
   };
   const shared: World = { ...view };
   delete (shared as { region?: RegionId }).region;
+  delete (shared as { finished?: World['finished'] }).finished;
   return {
     ...shared,
     tick: world.tick,
     machines: world.machines, stocks: world.stocks, belts: world.belts, routers: world.routers, production: world.production,
+    ...(world.finished ? { finished: world.finished } : {}),
     floors: world.floors, parcels: world.parcels, cables: world.cables, energy: world.energy,
     sites: world.sites.map(candidate => candidate.region === region ? site : candidate),
   };

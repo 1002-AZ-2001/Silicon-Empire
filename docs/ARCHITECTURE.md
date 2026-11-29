@@ -65,6 +65,13 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Cadences et planification (v0.27.0)
+
+- `machineRecipe` résout la recette avec le modèle, l’époque, les puces, le gisement et la variante. Le moteur utilise cette même recette pour les transferts, les lots et la validation des stocks. Les commandes `set-cadence` et `set-alternate-recipe` s’appliquent au site affiché. Le changement de recette exige un lot terminé et un tampon d’entrée compatible.
+- La durée du lot est fixée au démarrage avec la cadence, l’opérateur, l’usure et la puissance disponible. Le planificateur dimensionne des machines Mk1 à pleine puissance. Il tient compte du taux de rebuts de la recette.
+- Le compteur `finished` de chaque terrain augmente lorsqu’une unité rejoint le tampon de sortie. L’interface en tire un débit par produit sur une fenêtre d’au plus une minute simulée. Elle retrouve une machine en amont grâce aux liaisons des convoyeurs et aux filtres des répartiteurs.
+- Le format v27 conserve ces compteurs et les réglages sur chaque terrain. Les anciens lots conservent leurs ticks restants. L’historique de la dernière minute repart à l’ouverture d’un atelier.
+
 ## Terrain, vues et extraction (v0.26.0)
 
 - Données : `PLOTS` (parcelles de départ, prix, atouts, gisements, place sur la carte de la ville), `plotBudget`, `PLOT_EFFECTS` ; minerais `ORES`, puretés `PURITIES`, `EXTRACTION` ; `extractor` et trois raffineries dans `COMPONENT_RECIPES`. `recipeOf(…, ore)` donne la recette de l’extracteur.

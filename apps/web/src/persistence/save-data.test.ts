@@ -57,7 +57,7 @@ let transit = ([
 for (let tick = 0; tick < 45; tick++) transit = step(transit);
 const inTransit: SaveRecord = { ...record, world: transit };
 
-function runningAssembler(model: ProductModel): World {
+function runningAssembler(model: ProductModel, legacy = false): World {
   let world = ([
     { kind: 'build', type: 'receiving', x: 10, y: 19, rotation: 0 },
     { kind: 'build', type: 'conveyor', x: 11, y: 18, rotation: 0 },
@@ -68,10 +68,38 @@ function runningAssembler(model: ProductModel): World {
   if (!recipe) throw new Error('Recette de test introuvable.');
   for (const item of Object.keys(recipe.inputs) as ItemType[]) world = run(world, { kind: 'order', id: 1, item });
   for (let tick = 0; tick < 200; tick++) world = step(world);
+  if (legacy) {
+    const state = world.production[3];
+    if (!state?.batch) throw new Error('Le scénario de migration doit contenir un lot actif.');
+    const { item, remaining } = state.batch;
+    return { ...world, production: { 3: { ...state, batch: { item, remaining } } } };
+  }
   return world;
 }
 
 describe('schéma de sauvegarde', () => {
+  it('reprend un lot v26 avec la recette et la cadence par défaut', () => {
+    const world = runningAssembler('office', true);
+    expect(decodeSave({ ...record, version: 26, world })).toEqual({ ...record, world });
+  });
+
+  it('reprend un lot ralenti déjà en cours avec sa durée d’origine et la variante choisie', () => {
+    const built = ([
+      { kind: 'build', type: 'capacitor-press', x: 10, y: 10, rotation: 0 },
+      { kind: 'set-cadence', id: 1, cadence: 50 },
+      { kind: 'set-alternate-recipe', id: 1, alternate: true },
+    ] satisfies Command[]).reduce(run, createWorld());
+    const materials = { 'ceramic-powder': 2, 'copper-foil': 4 };
+    let world = step({ ...built, stocks: { 1: materials }, ledger: { ...built.ledger, purchased: materials } });
+    for (let tick = 0; tick < 600; tick++) world = step(world);
+    world = run(world, { kind: 'set-cadence', id: 1, cadence: 150 });
+    const saved = { ...record, world };
+    const restored = decodeSave(JSON.parse(JSON.stringify(saved)));
+    expect(restored).toEqual(saved);
+    expect(restored?.world.production[1]?.batch).toMatchObject({ remaining: 600, duration: 600 });
+    expect(restored?.world.finished).toEqual({ 'capacitor-reel': 1 });
+  });
+
   it('restaure le capital, l’orientation et le prix réellement payé', () => {
     expect(decodeSave(JSON.parse(JSON.stringify(record)))).toEqual(record);
     const historicalPrice = {
@@ -122,7 +150,7 @@ describe('schéma de sauvegarde', () => {
   });
 
   it('migre un lot bureautique v4 en cours et poursuit la même recette', () => {
-    const world = runningAssembler('office');
+    const world = runningAssembler('office', true);
     const { sales, design, deliveries } = world;
     const oldWorld: Record<string, unknown> = { ...world };
     for (const key of ['sales', 'design', 'deliveries', 'research', 'staff', 'floors', 'parcels', 'utilities', 'cables', 'wear', 'company', 'sites', 'transfers', 'energy']) delete oldWorld[key];
@@ -147,7 +175,7 @@ describe('schéma de sauvegarde', () => {
   });
 
   it('migre le modèle gaming et le lot en cours d’une sauvegarde v5', () => {
-    const world = runningAssembler('gaming');
+    const world = runningAssembler('gaming', true);
     const { sales, design, deliveries } = world;
     const oldWorld: Record<string, unknown> = { ...world };
     for (const key of ['sales', 'design', 'deliveries', 'research', 'staff', 'floors', 'parcels', 'utilities', 'cables', 'wear', 'company', 'sites', 'transfers', 'energy']) delete oldWorld[key];
@@ -175,7 +203,7 @@ describe('schéma de sauvegarde', () => {
       production: { 1: { batch: null, output: { [output]: 2 } } },
     };
     const active = step(world);
-    expect(active.production[1]?.batch).toEqual({ item: rejection.item, remaining: ticks });
+    expect(active.production[1]?.batch).toEqual({ item: rejection.item, remaining: ticks, duration: ticks });
     const saved = { ...record, world: active };
     const restored = decodeSave(JSON.parse(JSON.stringify(saved)));
     expect(restored).toEqual(saved);
@@ -516,7 +544,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.transfers;
     delete plain.world.energy;
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(26);
+    expect(SAVE_VERSION).toBe(27);
   });
 });
 

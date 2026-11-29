@@ -10,6 +10,9 @@ export const STANDARD_MODELS = ['office', 'gaming', 'professional'] as const;
 export type StandardModel = (typeof STANDARD_MODELS)[number];
 export const PRODUCT_MODELS = [...STANDARD_MODELS, 'custom'] as const;
 export type ProductModel = (typeof PRODUCT_MODELS)[number];
+export const PRODUCTION_CADENCES = [50, 75, 100, 125, 150] as const;
+export type ProductionCadence = (typeof PRODUCTION_CADENCES)[number];
+export const DEFAULT_CADENCE = 100;
 
 export interface Recipe {
   /** Units consumed at once when a batch starts. */
@@ -107,6 +110,12 @@ export const COMPONENT_RECIPES = {
   kiln: { inputs: { 'quartz-sand': 2 }, output: 'ceramic-powder', ticks: 120 },
   'ferrite-furnace': { inputs: { 'iron-ore': 2 }, output: 'ferrite-core', ticks: 160 },
 } as const satisfies Partial<Record<MachineType, Recipe>>;
+
+/** Alternatives trade off time and materials; they keep the same output and ports. */
+export const ALTERNATE_RECIPES: Readonly<Partial<Record<MachineType, Recipe>>> = {
+  'capacitor-press': { inputs: { 'ceramic-powder': 1, 'copper-foil': 2 }, output: 'capacitor-reel', ticks: 300 },
+  'pcb-etcher': { inputs: { 'fiberglass-sheet': 2, 'copper-foil': 1 }, output: 'bare-pcb', ticks: 240 },
+};
 
 /** Ores and how fast an extractor digs them: one unit every `ticks` on a normal deposit, scaled by purity in percent. */
 export const ORES = ['copper-ore', 'quartz-sand', 'iron-ore'] as const;

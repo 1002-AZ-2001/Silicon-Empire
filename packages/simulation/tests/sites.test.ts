@@ -1,6 +1,6 @@
 import { ITEMS, MACHINES, MARKET_PRICES, PURCHASE, REGIONS, TECHNOLOGIES } from '@silicon-empire/game-data';
 import { describe, expect, it } from 'vitest';
-import { applyCommand, checkIntegrity, createWorld, siteOf, siteView, step } from '../src';
+import { applyCommand, checkIntegrity, createWorld, sameContents, siteOf, siteView, step } from '../src';
 import type { CareerState, Command, World } from '../src';
 import type { TechId } from '@silicon-empire/game-data';
 
@@ -35,6 +35,20 @@ function withChina(capitalCents = 30_000_000): World {
 const atChina = (command: Extract<Command, { kind: 'at-site' }>['command']): Command => ({ kind: 'at-site', region: 'china', command });
 
 describe('usines constructibles', () => {
+  it('enregistre le réglage et les produits terminés sur le seul site concerné', () => {
+    const built = run(withChina(), atChina({ kind: 'build', type: 'capacitor-press', x: 10, y: 10, rotation: 0 }));
+    const faster = run(built, atChina({ kind: 'set-cadence', id: 1, cadence: 150 }));
+    expect(sameContents(built, faster)).toBe(false);
+    const site = siteOf(faster, 'china');
+    if (!site) throw new Error('site absent');
+    const materials = { 'ceramic-powder': 2, 'copper-foil': 1 };
+    const stocked = { ...faster, sites: [{ ...site, stocks: { 1: materials } }], ledger: { ...faster.ledger, purchased: materials } };
+    const finished = ticks(stocked, 161);
+    expect(finished.finished).toBeUndefined();
+    expect(siteOf(finished, 'china')?.finished).toEqual({ 'capacitor-reel': 1 });
+    expect(checkIntegrity(finished)).toBe(true);
+  });
+
   it('donne un terrain vide à chaque usine achetée', () => {
     const world = withChina();
     expect(world.sites).toHaveLength(1);

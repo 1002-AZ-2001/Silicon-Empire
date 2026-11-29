@@ -65,7 +65,9 @@ describe('production', () => {
     expect(productionStatus(stocked, 4)).toBe('starved');
     const started = step(stocked);
     expect(started.stocks[4]).toBeUndefined();
-    expect(started.production[4]).toEqual({ batch: { item: 'pc-office', remaining: RECIPES.assembler.ticks }, output: {} });
+    const duration = RECIPES.assembler.ticks;
+    expect(started.production[4]).toEqual({ batch: { item: 'pc-office', remaining: duration, duration }, output: {} });
+    expect(started.finished).toBeUndefined();
     expect(productionStatus(started, 4)).toBe('working');
     const done = ticks(started, RECIPES.assembler.ticks);
     expect(done.production[4]).toEqual({ batch: null, output: { 'pc-office': 1 } });
@@ -89,7 +91,8 @@ describe('production', () => {
     expect(checkIntegrity(world)).toBe(true);
     world = ticks(world, RECIPES.assembler.ticks * 3);
     expect(world.production[4]?.output).toEqual({ 'pc-office': 2 });
-    expect(world.production[4]?.batch).toEqual({ item: 'pc-office', remaining: 0 });
+    expect(world.production[4]?.batch).toEqual({ item: 'pc-office', remaining: 0, duration: RECIPES.assembler.ticks });
+    expect(world.finished).toEqual({ 'pc-office': 1 });
     expect(productionStatus(world, 4)).toBe('blocked');
     const demolished = run(world, { kind: 'demolish', id: 4 });
     expect(demolished.ledger.discarded).toEqual({ 'pc-office': 3 });

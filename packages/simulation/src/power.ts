@@ -1,4 +1,4 @@
-import { CALENDAR, ENERGY, LEVELS, PLOTS, PLOT_EFFECTS, POWER, POWER_SOURCES, POWER_USE_KW, STORAGE_UNITS, UTILITY_UPGRADES, WEAR } from '@silicon-empire/game-data';
+import { CALENDAR, DEFAULT_CADENCE, ENERGY, LEVELS, PLOTS, PLOT_EFFECTS, POWER, POWER_SOURCES, POWER_USE_KW, STORAGE_UNITS, UTILITY_UPGRADES, WEAR } from '@silicon-empire/game-data';
 import type { Recipe, SkillLevel } from '@silicon-empire/game-data';
 import { tilesOf } from './rooms';
 import { developerPercent } from './company';
@@ -45,10 +45,11 @@ export interface PowerMap {
 }
 
 /** kW a machine draws at its level; 0 for machines without a motor. */
-export function powerUse(machine: Machine): number {
+export function powerUse(machine: Pick<Machine, 'type' | 'level' | 'cadence'>): number {
   // Utility upgrades (storage, routers, laboratory…) change what a building does, not what it draws.
   const level = UTILITY_UPGRADES.includes(machine.type) ? 1 : machine.level ?? 1;
-  return Math.ceil((POWER_USE_KW[machine.type] ?? 0) * LEVELS[level].powerPercent / 100);
+  const cadence = machine.cadence ?? DEFAULT_CADENCE;
+  return Math.ceil((POWER_USE_KW[machine.type] ?? 0) * LEVELS[level].powerPercent * cadence / 10_000);
 }
 
 interface Topology {
