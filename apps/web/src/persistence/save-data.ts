@@ -1,5 +1,5 @@
 import {
-  CLOCK, COMPONENT_MACHINES, PROTOTYPE, maxClock, BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
+  CLOCK, COMPONENT_MACHINES, PROTOTYPE, SMART_ITEMS_PER_OUTPUT, SMART_MODES, maxClock, BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
   publishedDesignSchema,
 } from '@silicon-empire/game-data';
 import {
@@ -9,7 +9,7 @@ import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 import type { ComponentMachine } from '@silicon-empire/game-data';
 
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -1018,7 +1018,7 @@ const componentMachine = z.enum(COMPONENT_MACHINES as [ComponentMachine, ...Comp
 
 /** Version 28 (v0.28.0): free clock speed and cadence modules, alternative recipes and prototypes. */
 const saveV28 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(28),
   ...header,
   world: z.strictObject({
     ...worldV27,
@@ -1054,7 +1054,7 @@ function migrateV27(value: unknown): z.input<typeof saveV28> | null {
   if (!v27.success) return null;
   const { world } = v27.data;
   return {
-    ...v27.data, version: SAVE_VERSION,
+    ...v27.data, version: 28,
     world: {
       ...world, machines: world.machines.map(machineV28),
       sites: world.sites.map(site => ({ ...site, machines: site.machines.map(machineV28) })),
@@ -1063,7 +1063,34 @@ function migrateV27(value: unknown): z.input<typeof saveV28> | null {
   };
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26, migrateV27];
+const worldV28 = saveV28.shape.world.shape;
+const smartRule = z.union([
+  z.strictObject({ mode: z.literal('items'), items: z.array(z.enum(ITEM_TYPES)).min(1).max(SMART_ITEMS_PER_OUTPUT) }),
+  z.strictObject({ mode: z.enum(SMART_MODES).exclude(['items']) }),
+]);
+const machinesV29 = z.array(worldV28.machines.element.extend({
+  rules: z.tuple([smartRule, smartRule, smartRule]).optional(),
+})).max(WORKSHOP.columns * WORKSHOP.rows);
+
+/** Version 29 (v0.29.0): smart splitter rules and units sold back from machines. */
+const saveV29 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV28,
+    machines: machinesV29,
+    sites: z.array(worldV28.sites.element.extend({ machines: machinesV29 })).max(REGION_IDS.length),
+    ledger: worldV28.ledger.extend({ refunded: inventory.optional() }),
+  }),
+});
+
+/** Nothing was sold back and no smart splitter existed before v0.29.0. */
+function migrateV28(value: unknown): z.input<typeof saveV29> | null {
+  const v28 = saveV28.safeParse(value);
+  return v28.success ? { ...v28.data, version: SAVE_VERSION } : null;
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26, migrateV27, migrateV28];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -1076,7 +1103,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV28.safeParse(current);
+  const decoded = saveV29.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

@@ -55,6 +55,8 @@ La machine produit, le quai d’expédition vend : le capital monte. Le panneau 
 - **Cadence** : dans l’inspecteur, ralentissez une machine (moins de courant) ou, avec des modules de cadence, accélérez-la jusqu’à 250 % (beaucoup plus de courant). Les débits nominal et réel s’affichent par minute.
 - **Recettes alternatives** : la presse et la graveuse en ont une dès le départ ; pour les autres, analysez un **prototype** au laboratoire ; choisissez une des deux recettes proposées, puis activez-la dans l’inspecteur d’une machine vide.
 - **Planificateur** : indiquez un produit et un débit par minute ; il donne les machines, leur cadence, les achats et la puissance, puis le diagnostic du site (bouton **Voir** pour aller à la machine bloquée). L’onglet Bilan compare ce que l’usine produit et consomme.
+- **Tampons et retrait** : une machine garde 4 lots par ingrédient (6 en Mk2, 8 en Mk3). Dans l’inspecteur, « Retirer de la machine » renvoie des objets vers un quai ou un stockage, ou les revend à 80 % s’ils ont été achetés.
+- **Répartiteur intelligent** : choisissez pour chaque sortie des objets, « tout », « tout le reste », « trop-plein » ou « rien ». Posez-le (comme un stockage ou une machine) directement sur un convoyeur pour le remplacer.
 - **Statistiques** : la barre du haut montre les revenus et dépenses du mois, la production par minute et l’énergie.
 - **Quais Mk2 et Mk3** : avec l’Automatisation puis la Robotique, un quai de réception gagne une sortie et double sa place à chaque niveau ; un quai d’expédition gagne une entrée et rassemble deux fois plus d’unités pour une route.
 - **Personnel** : embaucher des opérateurs et les affecter aux machines de PC pour accélérer les lots.

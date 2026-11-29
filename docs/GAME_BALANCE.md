@@ -10,6 +10,18 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Tampons, revente et répartiteur intelligent v0.29.0
+
+| Niveau | Lots par entrée | Unités par sortie |
+|---|---:|---:|
+| Mk1 | 4 | 4 |
+| Mk2 | 6 | 6 |
+| Mk3 | 8 | 8 |
+
+- Revente depuis une machine : 80 % du prix de la boutique, au plus les unités achetées de cet objet (les objets fabriqués ou extraits ne se revendent pas).
+- Répartiteur intelligent : 500 € ; recherche « Routage intelligent » (15 PC bureautiques testés, 75 s, après le jalon Contrôle des flux) en Classique, licence Automatisation en carrière. Les règles « tout le reste » et « trop-plein » reprennent le principe des répartiteurs programmables des jeux d’automatisation (par exemple [Smart Splitter](https://satisfactory.wiki.gg/wiki/Smart_Splitter) et [Programmable Splitter](https://satisfactory.wiki.gg/wiki/Programmable_Splitter) dans Satisfactory) ; noms, prix et règles exactes sont propres à Silicon Empire.
+- Remplacer un convoyeur en posant un bâtiment dessus coûte le prix du bâtiment moins la moitié du prix payé pour le convoyeur.
+
 ## Cadence et recettes alternatives v0.28.0
 
 - Cadence de 10 % à 100 %, plus 50 points par module de cadence (3 000 €, 3 au plus) : 250 % au maximum. Temps de lot divisé par la cadence. Puissance = puissance nominale × (cadence / 100)^1,5, arrondie au pour cent : 3 % à 10 %, 35 % à 50 %, 184 % à 150 %, 283 % à 200 %, 395 % à 250 %.

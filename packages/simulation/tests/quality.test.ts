@@ -1,4 +1,4 @@
-import { CONVEYOR, PROFESSIONAL_RECIPES, PRODUCTION } from '@silicon-empire/game-data';
+import { CONVEYOR, PROFESSIONAL_RECIPES, outputCapacity } from '@silicon-empire/game-data';
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand, canReceive, checkIntegrity, createWorld, milestoneAvailable, modelUnlocked, orderableItems,
@@ -126,12 +126,13 @@ describe('contrôle qualité professionnel', () => {
     world = {
       ...world,
       stocks: { 1: { [assembled]: 2 } },
-      production: { 1: { batch: null, output: { [rejected]: PRODUCTION.outputCapacity } } },
+      production: { 1: { batch: null, output: { [rejected]: outputCapacity() } } },
       ledger: {
         ...world.ledger,
-        produced: { [assembled]: 25, [approved]: 21, [rejected]: 2 },
+        // 23 PCs tested so far, the 24th is rejected; the reject buffer is full.
+        produced: { [assembled]: 25, [approved]: 19, [rejected]: outputCapacity() },
         consumed: { [assembled]: 23 },
-        discarded: { [approved]: 21 },
+        discarded: { [approved]: 19 },
       },
     };
     expect(checkIntegrity(world)).toBe(true);
@@ -149,7 +150,7 @@ describe('contrôle qualité professionnel', () => {
     });
     world = advance(world, PROFESSIONAL_RECIPES.tester.ticks + 60);
     expect(world.stocks[3]).toEqual({ [approved]: 1 });
-    expect(world.stocks[5]).toEqual({ [rejected]: 3 });
+    expect(world.stocks[5]).toEqual({ [rejected]: outputCapacity() + 1 });
     expect(productionStatus(world, 1)).toBe('starved');
     expect(world.production[1]).toBeUndefined();
   });

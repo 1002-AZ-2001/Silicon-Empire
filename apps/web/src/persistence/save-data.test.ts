@@ -559,7 +559,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.energy;
     withoutAlternates(plain.world);
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(28);
+    expect(SAVE_VERSION).toBe(29);
   });
 });
 
@@ -782,5 +782,24 @@ describe('cadence et recettes alternatives dans la sauvegarde', () => {
     expect(decoded?.world.machines[1]).not.toHaveProperty('modules');
     expect(decoded?.world.research).toMatchObject({ alternates: [], offer: [] });
     expect(decoded?.version).toBe(SAVE_VERSION);
+  });
+});
+
+describe('répartiteur intelligent et revente dans la sauvegarde', () => {
+  it('garde les règles et les objets revendus, rejette une règle invalide et relit une sauvegarde v28', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build', type: 'smart-splitter', x: 10, y: 10, rotation: 0 });
+    world = run(world, { kind: 'set-rules', id: 1, rules: [{ mode: 'items', items: ['copper-foil', 'carton'] }, { mode: 'rest' }, { mode: 'overflow' }] });
+    world = run(world, { kind: 'build', type: 'kiln', x: 20, y: 20, rotation: 0 });
+    world = { ...world, stocks: { 2: { 'quartz-sand': 4 } }, ledger: { ...world.ledger, purchased: { 'quartz-sand': 4 } } };
+    world = run(world, { kind: 'take-out', id: 2, item: 'quartz-sand', count: 3, mode: 'sell' });
+    const saved: SaveRecord = { ...record, world };
+    expect(decodeSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    const forged = JSON.parse(JSON.stringify(saved));
+    forged.world.machines[0].rules[1] = { mode: 'items', items: ['copper-foil'] };
+    expect(decodeSave(forged)).toBeNull();
+    const oversold = JSON.parse(JSON.stringify(saved));
+    oversold.world.ledger.refunded = { 'quartz-sand': 5 };
+    expect(decodeSave(oversold)).toBeNull();
+    expect(decodeSave({ ...JSON.parse(JSON.stringify(record)), version: 28 })).toEqual(record);
   });
 });

@@ -48,6 +48,7 @@ export const es: Messages = {
     'copper-mill': { name: 'Fundición de cobre', short: 'Fundición Cu' },
     kiln: { name: 'Horno cerámico', short: 'Horno' },
     'ferrite-furnace': { name: 'Horno de ferrita', short: 'Ferrita' },
+    'smart-splitter': { name: 'Divisor inteligente', short: 'Div. inteligente' },
   },
   items: {
     'cpu-8c': 'Procesador K8 de 8 núcleos',
@@ -330,6 +331,10 @@ export const es: Messages = {
     'invalid-clock': 'Cadencia fuera de límites: 10 % como mínimo, 100 % más 50 puntos por módulo.',
     'recipe-locked': 'Receta alternativa por desbloquear en el laboratorio.',
     'not-offered': 'El último prototipo no ofrece esta receta.',
+    'nothing-to-take': 'No hay suficientes objetos de este tipo en la máquina.',
+    'no-room': 'Ningún muelle de recepción ni almacén del centro tiene sitio.',
+    'not-refundable': 'Solo se pueden revender los objetos comprados en la tienda.',
+    'invalid-rules': 'Reglas no válidas: un objeto solo puede figurar en una salida, y una salida «objetos» lista de 1 a 4.',
     'no-deposit': 'Coloque el extractor exactamente sobre un yacimiento.',
     locked: 'Este elemento aún no está desbloqueado.',
     unique: 'El taller ya tiene una Dirección.',
@@ -912,6 +917,21 @@ export const es: Messages = {
     open: 'Abierta',
     locked: 'Próximamente',
   },
+  stockTools: {
+    title: 'Sacar de la máquina',
+    count: 'Cantidad',
+    recover: 'Recuperar',
+    sell: (price: string) => `Revender · +${price}`,
+    hint: 'Recuperar envía los objetos al primer muelle de recepción o almacén del centro con sitio. Revender devuelve el 80 % del precio de la tienda (solo objetos comprados).',
+  },
+  smart: {
+    title: 'Reglas de las salidas',
+    modes: { items: 'Objetos elegidos', any: 'Todo', rest: 'Todo lo demás', overflow: 'Desbordamiento', none: 'Nada' },
+    item: (slot: number) => `Objeto ${slot}`,
+    noItem: '—',
+    hint: 'Todo lo demás: objetos que ninguna salida lista. Desbordamiento: solo cuando las otras salidas no pueden tomarlos.',
+  },
+  replace: { note: (count: number) => `Sustituye ${count} cinta${count > 1 ? 's' : ''} (reembolso a medias, los objetos encima se pierden).` },
   chips: {
     title: 'Chips propios en los PC',
     intro: 'Sustituye el procesador, la tarjeta gráfica o la memoria comprados por tus propios chips en todo lo que montan tus bancos. El banco no debe tener piezas sustituidas.',
@@ -1040,6 +1060,7 @@ export const es: Messages = {
       'yield-control': 'Dominio de la calidad',
       'advanced-automation': 'Automatización avanzada',
       prototype: 'Prototipo',
+      'smart-routing': 'Enrutado inteligente',
     },
   },
   updates: {

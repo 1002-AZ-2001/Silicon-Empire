@@ -1,10 +1,10 @@
 import {
-  CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, STORAGE_UNITS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, PRODUCTION, ROLE_EFFECTS, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
-  UTILITY_UPGRADES, isBelt, isConveyor, isLineType, ALTERNATE_RECIPES, CLOCK, CLOCK_PRESETS, isClockable, maxClock, perMinute,
+  CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, STORAGE_UNITS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, ROLE_EFFECTS, inputBatches, outputCapacity, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
+  SMART_ITEMS_PER_OUTPUT, SMART_MODES, isSplitter, UTILITY_UPGRADES, isBelt, isConveyor, isLineType, ALTERNATE_RECIPES, CLOCK, CLOCK_PRESETS, isClockable, maxClock, perMinute,
   isComponentMachine,
 } from '@silicon-empire/game-data';
 import {
-  MERGER_INPUTS, ROUTER_SIDES, alternateUnlocked, batchTicks, filterSlots, checkRoute, layoutAt, machineRecipe, rampedLineCost, lineRamps, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
+  MERGER_INPUTS, ROUTER_SIDES, alternateUnlocked, buybackValue, conveyorsReplacedBy, batchTicks, filterSlots, checkRoute, layoutAt, machineRecipe, rampedLineCost, lineRamps, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
   buildCost, holdCapacity, solarPercent, regionalMaterialPercent, scarceItems, upgradeUnlocked,
@@ -19,8 +19,8 @@ import { MilestoneParts } from './ProgressionPanel';
 import { AnalysisProgress, RecipeSummary, ResearchParts } from './ResearchPanel';
 import { ShippingDetails } from './SalesPanel';
 import { Icon, gameTime } from './shared';
-import type { ComponentMachine, ItemType, LineType, ProductModel, Recipe, SupplierId, TransportMode } from '@silicon-empire/game-data';
-import type { Inventory, Machine, MergerInput, Place, Placement, RouterSide, World } from '@silicon-empire/simulation';
+import type { ComponentMachine, ItemType, LineType, ProductModel, Recipe, SmartMode, SupplierId, TransportMode } from '@silicon-empire/game-data';
+import type { Inventory, Machine, MergerInput, Place, Placement, RouterSide, SmartRule, World } from '@silicon-empire/simulation';
 import type { Tool, WorkshopControls } from '../game/controls';
 
 const UNITS_PER_BELT = Math.ceil(CONVEYOR.lengthUnits / CONVEYOR.spacingUnits);
@@ -70,6 +70,95 @@ function FilterForm({ controls, splitter }: { controls: WorkshopControls; splitt
   );
 }
 
+const SMART_DEFAULT: readonly SmartRule[] = [{ mode: 'any' }, { mode: 'any' }, { mode: 'any' }];
+
+/** A rule per output of a smart splitter: a mode, and up to four items for the `items` mode. */
+function SmartRulesForm({ controls, splitter }: { controls: WorkshopControls; splitter: Machine }) {
+  const { t } = useI18n();
+  const rules = splitter.rules ?? SMART_DEFAULT;
+  const apply = (index: number, rule: SmartRule) => {
+    const next = rules.map((current, other) => other === index ? rule : current);
+    controls.setRules(splitter.id, [next[0]!, next[1]!, next[2]!]);
+  };
+  // Items listed on the other outputs cannot be chosen twice.
+  const takenElsewhere = (index: number) => new Set(rules.flatMap((rule, other) => other === index ? [] : rule.items ?? []));
+  return (
+    <form className="order-form smart-rules" onSubmit={event => event.preventDefault()}>
+      <h4>{t.smart.title}</h4>
+      {ROUTER_SIDES.map((side, index) => {
+        const rule = rules[index] ?? { mode: 'any' };
+        const items = rule.items ?? [];
+        const taken = takenElsewhere(index);
+        const free = ITEM_TYPES.filter(item => !taken.has(item));
+        return (
+          <fieldset key={side} className="smart-rule">
+            <legend>{t.inspector.outputSide[side]}</legend>
+            <select aria-label={t.inspector.outputSide[side]} value={rule.mode} onChange={event => {
+              const mode = event.target.value as SmartMode;
+              const first = free.find(item => !items.includes(item));
+              if (mode !== 'items') apply(index, { mode });
+              else if (first) apply(index, { mode, items: [first] });
+            }}>
+              {SMART_MODES.map(mode => <option key={mode} value={mode}>{t.smart.modes[mode]}</option>)}
+            </select>
+            {rule.mode === 'items' && Array.from({ length: Math.min(SMART_ITEMS_PER_OUTPUT, items.length + 1) }, (_, slot) => (
+              <select key={slot} aria-label={`${t.inspector.outputSide[side]} · ${t.smart.item(slot + 1)}`} value={items[slot] ?? ''}
+                onChange={event => {
+                  const item = event.target.value as ItemType | '';
+                  const next = item ? [...items.slice(0, slot), item, ...items.slice(slot + 1)] : items.filter((_, other) => other !== slot);
+                  if (next.length > 0) apply(index, { mode: 'items', items: next });
+                }}>
+                {slot >= items.length && <option value="">{t.smart.noItem}</option>}
+                {slot < items.length && items.length > 1 && <option value="">{t.smart.noItem}</option>}
+                {free.filter(item => item === items[slot] || !items.includes(item)).map(item => <option key={item} value={item}>{t.items[item]}</option>)}
+              </select>
+            ))}
+          </fieldset>
+        );
+      })}
+      <p className="order-hint">{t.smart.hint}</p>
+    </form>
+  );
+}
+
+/** Takes units out of a machine's input buffer, to a dock or storage, or back to the shop. */
+function StockTools({ world, machine, controls }: { world: World; machine: Machine; controls: WorkshopControls }) {
+  const { t, money } = useI18n();
+  const stock = world.stocks[machine.id] ?? {};
+  const items = ITEM_TYPES.filter(item => (stock[item] ?? 0) > 0);
+  const [chosen, setChosen] = useState<ItemType | ''>('');
+  const [count, setCount] = useState(1);
+  const item = items.includes(chosen as ItemType) ? chosen as ItemType : items[0];
+  if (!item) return null;
+  const available = stock[item] ?? 0;
+  const quantity = Math.min(Math.max(1, count), available);
+  const value = buybackValue(item, quantity);
+  const bought = (world.ledger.purchased[item] ?? 0) - (world.ledger.refunded?.[item] ?? 0) >= quantity;
+  return (
+    <form className="order-form" onSubmit={event => event.preventDefault()}>
+      <h4>{t.stockTools.title}</h4>
+      <label>
+        <span>{t.inspector.filterItem}</span>
+        <select value={item} onChange={event => setChosen(event.target.value as ItemType)}>
+          {items.map(option => <option key={option} value={option}>{t.items[option]} · {stock[option]}</option>)}
+        </select>
+      </label>
+      <label>
+        <span>{t.stockTools.count}</span>
+        <input type="number" min={1} max={available} step={1} value={quantity} onChange={event => setCount(Number(event.target.value) || 1)} />
+      </label>
+      <div className="clock-modules">
+        <button type="button" className="button" onClick={() => controls.takeOut(machine.id, item, quantity, 'recover')}>{t.stockTools.recover}</button>
+        <button type="button" className="button" disabled={value === null || !bought}
+          onClick={() => controls.takeOut(machine.id, item, quantity, 'sell')}>
+          {t.stockTools.sell(money(value ?? 0))}
+        </button>
+      </div>
+      <p className="order-hint">{t.stockTools.hint}</p>
+    </form>
+  );
+}
+
 /** Upgraded mergers serve one input first. */
 function PriorityForm({ controls, merger }: { controls: WorkshopControls; merger: Machine }) {
   const { t } = useI18n();
@@ -91,10 +180,10 @@ function RouterDetails({ world, machine }: { world: World; machine: Machine }) {
   const links = routerLinks(world, machine.id);
   const held = world.routers[machine.id]?.held;
   const { t } = useI18n();
-  const outputs = machine.type === 'splitter'
+  const outputs = isSplitter(machine.type)
     ? ROUTER_SIDES.map((side, index) => [t.inspector.outputSide[side], Boolean(links?.outputs[index])] as const)
     : [[t.inspector.outputSide.front, Boolean(links?.outputs[0])] as const];
-  const inputs = machine.type === 'splitter'
+  const inputs = isSplitter(machine.type)
     ? [[t.inspector.inputSide.back, links?.fed[0]] as const]
     : MERGER_INPUTS.map((side, index) => [t.inspector.inputSide[side], links?.fed[index]] as const);
   return (
@@ -308,7 +397,7 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
             </select>
           </dd>
         </div>
-        <div><dt>{t.production.output}</dt><dd>{t.items[recipe.output]} · {output} / {PRODUCTION.outputCapacity}</dd></div>
+        <div><dt>{t.production.output}</dt><dd>{t.items[recipe.output]} · {output} / {outputCapacity(machine.level)}</dd></div>
         {rejectPort && (
           <div>
             <dt>{t.production.rejectPort}</dt>
@@ -318,7 +407,7 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
           </div>
         )}
         {rejection && (
-          <div><dt>{t.production.rejectBuffer}</dt><dd>{state?.output[rejection.item] ?? 0} / {PRODUCTION.outputCapacity}</dd></div>
+          <div><dt>{t.production.rejectBuffer}</dt><dd>{state?.output[rejection.item] ?? 0} / {outputCapacity(machine.level)}</dd></div>
         )}
       </dl>
       {every !== null && <p className="placement-status">{t.production.rejectRate(every)}</p>}
@@ -333,10 +422,11 @@ function ProductionDetails({ world, machine, controls }: { world: World; machine
           <li key={item}>
             <img src={ITEM_ART[item]} alt="" />
             <span>{(recipe.inputs[item] ?? 0)} × {t.items[item]}</span>
-            <strong>{stock[item] ?? 0} / {(recipe.inputs[item] ?? 0) * PRODUCTION.inputBatches}</strong>
+            <strong>{stock[item] ?? 0} / {(recipe.inputs[item] ?? 0) * inputBatches(machine.level)}</strong>
           </li>
         ))}
       </ul>
+      <StockTools world={world} machine={machine} controls={controls} />
     </>
   );
 }
@@ -662,7 +752,7 @@ function Logistics({ world, machine, controls }: { world: World; machine: Machin
       </>
     );
   }
-  if (machine.type === 'splitter' || machine.type === 'merger') return <RouterDetails world={world} machine={machine} />;
+  if (isSplitter(machine.type) || machine.type === 'merger') return <RouterDetails world={world} machine={machine} />;
   if (machineRecipe(world, machine)) return <ProductionDetails world={world} machine={machine} controls={controls} />;
   if (definition.capacity === 0) return null;
 
@@ -694,6 +784,7 @@ export function Inspector({ controls, world, company = world }: { controls: Work
     : null;
   const placement = pending ?? selected;
   const previewError = pending && hover ? checkBuild(world, pending) : null;
+  const replaced = pending && hover ? conveyorsReplacedBy(world, pending).length : 0;
   const previewMessage = previewError
     ? t.errors[previewError]
     : hover ? t.inspector.placementOk : t.inspector.placementHint;
@@ -732,11 +823,13 @@ export function Inspector({ controls, world, company = world }: { controls: Work
               {previewMessage}
             </p>
           )}
+          {pending && hover && !previewError && replaced > 0 && <p className="placement-status">{t.replace.note(replaced)}</p>}
           {selected && <Logistics world={world} machine={selected} controls={controls} />}
           {selected && UTILITY_UPGRADES.includes(selected.type) && <UpgradeButton world={world} machine={selected} controls={controls} />}
           {selected?.type === 'receiving' && <OrderForm controls={controls} world={world} dock={selected} />}
           {selected?.type === 'receiving' && <RestockForm controls={controls} world={world} dock={selected} />}
           {selected?.type === 'splitter' && <FilterForm controls={controls} splitter={selected} />}
+          {selected?.type === 'smart-splitter' && <SmartRulesForm key={selected.id} controls={controls} splitter={selected} />}
           {selected?.type === 'merger' && <PriorityForm controls={controls} merger={selected} />}
           {selected?.type === 'headquarters' && <HeadquartersDetails world={world} controls={controls} />}
           {selected?.type === 'lab' && <LabDetails world={world} controls={controls} />}

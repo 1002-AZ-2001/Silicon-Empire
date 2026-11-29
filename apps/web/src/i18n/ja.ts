@@ -48,6 +48,7 @@ export const ja: Messages = {
     'copper-mill': { name: '銅精錬炉', short: '銅炉' },
     kiln: { name: 'セラミック窯', short: '窯' },
     'ferrite-furnace': { name: 'フェライト炉', short: 'フェライト' },
+    'smart-splitter': { name: 'スマート分配器', short: 'スマート分配' },
   },
   items: {
     'cpu-8c': 'K8 8コアプロセッサー',
@@ -330,6 +331,10 @@ export const ja: Messages = {
     'invalid-clock': 'クロック速度が範囲外です：最低10 %、上限は100 %＋モジュールごとに50ポイント。',
     'recipe-locked': '代替レシピは研究所で解放します。',
     'not-offered': 'このレシピは直近の試作品では提示されていません。',
+    'nothing-to-take': 'この機械にはその品目が足りません。',
+    'no-room': '拠点の受入ドックや倉庫に空きがありません。',
+    'not-refundable': 'ショップで購入した品目だけを売り戻せます。',
+    'invalid-rules': 'ルールが無効です。1つの品目は1つの出口にしか指定できず、「品目」出口は1〜4品目です。',
     'no-deposit': '採掘機は鉱床の上にぴったり置いてください。',
     locked: 'まだ解放されていません。',
     unique: '工房にはすでに本部があります。',
@@ -912,6 +917,21 @@ export const ja: Messages = {
     open: '開放',
     locked: '今後',
   },
+  stockTools: {
+    title: '機械から取り出す',
+    count: '数量',
+    recover: '回収',
+    sell: (price: string) => `売り戻し · +${price}`,
+    hint: '回収すると、空きのある拠点の最初の受入ドックか倉庫へ送ります。売り戻しはショップ価格の80 %を返金します（購入品のみ）。',
+  },
+  smart: {
+    title: '出口のルール',
+    modes: { items: '指定品目', any: 'すべて', rest: 'その他すべて', overflow: 'あふれ', none: 'なし' },
+    item: (slot: number) => `品目 ${slot}`,
+    noItem: '—',
+    hint: 'その他すべて：どの出口にも指定されていない品目。あふれ：他の出口が受け取れないときだけ。',
+  },
+  replace: { note: (count: number) => `コンベア${count}本を置き換えます（半額返金、上の品目は失われます）。` },
   chips: {
     title: 'PCに自社製チップ',
     intro: '組立台でつくるすべての製品で、購入したプロセッサ、グラフィックカード、メモリを自社製チップに置き換えます。置き換える部品が組立台に残っていてはいけません。',
@@ -1040,6 +1060,7 @@ export const ja: Messages = {
       'yield-control': '品質の掌握',
       'advanced-automation': '高度自動化',
       prototype: '試作品',
+      'smart-routing': 'スマート仕分け',
     },
   },
   updates: {

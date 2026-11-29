@@ -39,6 +39,7 @@ Le **Guide d’atelier**, dans la barre de construction, suit les étapes jusqu�
 | Améliorer en Mk2 | Sélectionner un établi, un banc de test ou une emballeuse, puis **Améliorer en Mk2** dans l’inspecteur |
 | Produire | Alimenter l’établi, le banc de test ou l’emballeuse par leur entrée ; leur voyant indique l’état |
 | Régler la production | Dans **Inspection**, régler la cadence (curseur, préréglages, modules jusqu’à 250 %) et choisir la recette alternative débloquée |
+| Trier et vider | Poser un **répartiteur intelligent** (ou un bâtiment) sur un convoyeur pour le remplacer ; **Retirer de la machine** récupère ou revend des objets |
 | Dimensionner une ligne | Ouvrir **Planificateur**, choisir un produit et un débit par minute ; l’onglet Bilan compare production et consommation |
 | Fabriquer des PC gaming | Livrer 50 PC bureautiques emballés pour le contrat de Valmont. Dans **Inspection**, choisir **Gaming** sur chaque machine de la ligne. En bac à sable, le modèle est disponible dès le départ |
 | Fabriquer des PC professionnels | Terminer le tournoi de Valmont et sélectionner **Professionnel** pour la ligne. Raccorder la sortie rouge du banc de test à un casier ou à un entrepôt pour les rebuts |

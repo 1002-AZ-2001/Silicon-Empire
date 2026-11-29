@@ -1,5 +1,5 @@
 import {
-  CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PRODUCTION, PURCHASE, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
+  CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PURCHASE, outputCapacity, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, ROLE_EFFECTS, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
   CLOCK, PROTOTYPE, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
 } from '@silicon-empire/game-data';
@@ -24,7 +24,7 @@ import { initialParcelsOf, landConnected, landSpent, ownsFootprint, ownsTile } f
 import { HOME_ONLY_MACHINES, allMachines, layoutsOf } from './sites';
 import { MAX_TRANSFER_TICKS, placeOf, validRoute } from './transfers';
 import type { Place } from './transfers';
-import { MERGER_INPUTS, ROUTER_SIDES, depositAt, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, validHouseChips } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, buybackValue, depositAt, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, refundedCents, validHouseChips, validSmartRules } from './world';
 import type { Machine, World } from './world';
 
 /** Milestones were completed in an order the rules allow, and deliveries match the remaining costs. */
@@ -379,7 +379,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     if (!machine || total === 0) return null;
     const recipe = machineRecipe(world, machine);
     if (recipe) {
-      if (!fitsInputStock(recipe, stock)) return null;
+      if (!fitsInputStock(recipe, stock, machine.level)) return null;
     } else if (total > holdCapacity(world.progress, world.research, machine)) {
       return null;
     }
@@ -394,7 +394,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     if (!state.batch && inventoryTotal(state.output) === 0) return null;
     for (const item of ITEM_TYPES) {
       const count = state.output[item] ?? 0;
-      if (count > PRODUCTION.outputCapacity || (count > 0 && item !== recipe.output && item !== rejected)) return null;
+      if (count > outputCapacity(machine.level) || (count > 0 && item !== recipe.output && item !== rejected)) return null;
     }
     held = mergeInventories(held, state.output);
     if (state.batch) {
@@ -423,7 +423,7 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
 
   for (const [id, router] of Object.entries(world.routers)) {
     const type = machines.get(id)?.type;
-    if (type !== 'splitter' && type !== 'merger') return null;
+    if (type !== 'splitter' && type !== 'merger' && type !== 'smart-splitter') return null;
     if (!Number.isInteger(router.cursor) || router.cursor < 0 || router.cursor > 2) return null;
     if (!router.held && router.cursor === 0) return null;
     if (router.held) {
@@ -436,6 +436,9 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
   if (world.machines.some(machine => machine.filters && (machine.type !== 'splitter' || machine.filters.length === 0 ||
     machine.filters.length > filterSlots(machine) || new Set(machine.filters.map(filter => filter.item)).size !== machine.filters.length ||
     machine.filters.some(filter => !ITEM_TYPES.includes(filter.item) || !ROUTER_SIDES.includes(filter.output))))) return null;
+  // Smart splitter rules: valid, and stored only when they differ from the default.
+  if (world.machines.some(machine => machine.rules !== undefined && (machine.type !== 'smart-splitter' || !validSmartRules(machine.rules) ||
+    machine.rules.every(rule => rule.mode === 'any')))) return null;
   if (world.machines.some(machine => machine.priority !== undefined &&
     (machine.type !== 'merger' || (machine.level ?? 1) < 2 || !MERGER_INPUTS.includes(machine.priority)))) return null;
   if (world.machines.some(machine => machine.route && (machine.type !== 'shipping' || !validRoute(machine.route) ||
@@ -497,7 +500,8 @@ export function checkIntegrity(world: World): boolean {
   const career = world.progress.career;
   const capitalCeiling = (career ? CAREER.initialCapitalCents + career.borrowedCents + career.marketRevenueCents + career.abroad.revenueCents
     : WORKSHOP.initialCapitalCents) +
-    rewardsEarned(world.progress) + (world.progress.rewardBonusCents ?? 0) + revenueCents + (world.plot ? plotBudget(career !== undefined) : 0);
+    rewardsEarned(world.progress) + (world.progress.rewardBonusCents ?? 0) + revenueCents + (world.plot ? plotBudget(career !== undefined) : 0) +
+    refundedCents(world.ledger);
   if (!checkTransfers(world)) return false;
   let bookedCapital = world.capitalCents + world.ledger.purchaseSpentCents + world.staff.paidCents + world.transfers.spentCents +
     (career ? career.repaidCents + techSpent(career) + career.retoolCents + career.abroad.spentCents + career.competition.marketingSpentCents : 0) +
@@ -521,7 +525,10 @@ export function checkIntegrity(world: World): boolean {
   // Units counted as finished on each layout were all produced.
   const finished = layouts.reduce<Inventory>((total, layout) => mergeInventories(total, layout.finished ?? {}), {});
   const entered = [purchased, produced, world.progress.career?.abroad.imported ?? {}].reduce(mergeInventories, {});
-  const left = [held, discarded, consumed, delivered, shipped, world.progress.career?.marketShipped ?? {}].reduce(mergeInventories, {});
+  // Units sold back left the company; each one was bought first.
+  const refunded = world.ledger.refunded ?? {};
+  if (ITEM_TYPES.some(item => (refunded[item] ?? 0) > (purchased[item] ?? 0) || ((refunded[item] ?? 0) > 0 && buybackValue(item, 1) === null))) return false;
+  const left = [held, discarded, consumed, delivered, shipped, refunded, world.progress.career?.marketShipped ?? {}].reduce(mergeInventories, {});
   const completedCosts = world.progress.completed.map(id => MILESTONES[id].cost);
   const researchCosts = [
     ...world.research.completed.map(id => RESEARCH[id].cost),

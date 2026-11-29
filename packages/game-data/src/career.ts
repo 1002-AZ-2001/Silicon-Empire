@@ -37,7 +37,7 @@ export const TECHNOLOGIES: Readonly<Record<TechId, Technology>> = {
     },
   },
   /** Mk2 upgrades for every production machine. */
-  automation: { costCents: 3_000_000, requires: [], branches: 1, unlocks: { machines: ['tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down'], items: [] } },
+  automation: { costCents: 3_000_000, requires: [], branches: 1, unlocks: { machines: ['tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down', 'smart-splitter'], items: [] } },
   /** Mk3 upgrades. */
   robotics: { costCents: 6_000_000, requires: ['automation', 'smt'], branches: 0, unlocks: { machines: [], items: [] } },
   /** Factories abroad, on the world map. */

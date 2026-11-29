@@ -46,11 +46,11 @@ describe('production', () => {
     expect(world.stocks[1]).toBeUndefined();
   });
 
-  it('accepte seulement les ingrédients de sa recette, dans la limite de deux lots', () => {
+  it('accepte seulement les ingrédients de sa recette, dans la limite de quatre lots en Mk1', () => {
     const world = assemblyLine.reduce(run, createWorld());
     expect(canReceive(world, 4, 'cpu-8c')).toBe(true);
     expect(canReceive(world, 4, 'gpu-8g')).toBe(false);
-    const full = { ...world, stocks: { 4: { 'cpu-8c': 2 } } };
+    const full = { ...world, stocks: { 4: { 'cpu-8c': 4 } } };
     expect(canReceive(full, 4, 'cpu-8c')).toBe(false);
     expect(canReceive(full, 4, 'ram-16g')).toBe(true);
   });
@@ -80,23 +80,23 @@ describe('production', () => {
     let world: World = {
       ...base,
       stocks: { 4: parts },
-      production: { 4: { batch: null, output: { 'pc-office': 1 } } },
+      production: { 4: { batch: null, output: { 'pc-office': 3 } } },
       ledger: {
         ...base.ledger,
-        purchased: Object.fromEntries(PC_PARTS.map(item => [item, 3])),
-        produced: { 'pc-office': 1 },
-        consumed: Object.fromEntries(PC_PARTS.map(item => [item, 1])),
+        purchased: Object.fromEntries(PC_PARTS.map(item => [item, 5])),
+        produced: { 'pc-office': 3 },
+        consumed: Object.fromEntries(PC_PARTS.map(item => [item, 3])),
       },
     };
     expect(checkIntegrity(world)).toBe(true);
     world = ticks(world, RECIPES.assembler.ticks * 3);
-    expect(world.production[4]?.output).toEqual({ 'pc-office': 2 });
+    expect(world.production[4]?.output).toEqual({ 'pc-office': 4 });
     expect(world.production[4]?.batch).toEqual({ item: 'pc-office', remaining: 0, duration: RECIPES.assembler.ticks });
     expect(world.finished).toEqual({ 'pc-office': 1 });
     expect(productionStatus(world, 4)).toBe('blocked');
     const demolished = run(world, { kind: 'demolish', id: 4 });
-    expect(demolished.ledger.discarded).toEqual({ 'pc-office': 3 });
-    expect(contentsOf(world, 4)).toEqual({ 'pc-office': 3 });
+    expect(demolished.ledger.discarded).toEqual({ 'pc-office': 5 });
+    expect(contentsOf(world, 4)).toEqual({ 'pc-office': 5 });
     expect(checkIntegrity(demolished)).toBe(true);
   });
 
@@ -267,7 +267,7 @@ describe('gamme gaming', () => {
     world = run(world, { kind: 'order', id: 1, item: 'cpu-8c' });
     world = ticks(world, 100);
     const stock = world.stocks[4];
-    expect(stock).toEqual({ 'cpu-8c': 2 });
+    expect(stock).toEqual({ 'cpu-8c': 4 });
     const configured = run(world, { kind: 'set-product-model', id: 4, model: 'gaming' });
     expect(configured.stocks[4]).toBe(stock);
     expect(configured.ledger).toBe(world.ledger);
@@ -291,7 +291,7 @@ describe('gamme gaming', () => {
     expect(canReceive(world, 4, 'gpu-8g')).toBe(true);
     world = run(world, { kind: 'order', id: 1, item: 'gpu-8g' });
     world = ticks(world, 100);
-    expect(world.stocks[4]).toEqual({ 'gpu-8g': 2 });
+    expect(world.stocks[4]).toEqual({ 'gpu-8g': 4 });
     expect(applyCommand(world, { kind: 'set-product-model', id: 4, model: 'office' })).toEqual({
       ok: false, reason: 'incompatible-inputs',
     });

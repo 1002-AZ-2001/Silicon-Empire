@@ -1,5 +1,5 @@
 import {
-  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PRODUCTION, PURCHASE, REGIONS, TRANSFER, TUNNEL, ELEVATED, MARKETING, UTILITY_LEVELS, isBelt, isConveyor, isRamp, marketOfModel, recipeOf,
+  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PURCHASE, outputCapacity, REGIONS, TRANSFER, TUNNEL, ELEVATED, MARKETING, UTILITY_LEVELS, isBelt, isConveyor, isRamp, isSplitter, marketOfModel, recipeOf,
 } from '@silicon-empire/game-data';
 import type { Direction, EraId, MachineLevel, ItemType, PortDefinition, Recipe, SubsidiaryProduct } from '@silicon-empire/game-data';
 import { addItems, inputRoom, inventoryTotal, mergeInventories, mostStocked } from './inventory';
@@ -21,7 +21,7 @@ import { regionalMaterialPercent, regionalPayroll, siteView, withSite } from './
 import { placeOf, transferCost, transferTicks } from './transfers';
 import { plantMorale, poolSizeOf, rejectionFor, staffRested } from './rooms';
 import { MERGER_INPUTS, ROUTER_SIDES, dockSpace, footprintOf, layersOf, orderCost, scarceItems } from './world';
-import type { BeltItem, Ledger, Machine, Placement, ProductionState, RouterState, Tile, World } from './world';
+import type { BeltItem, Ledger, Machine, Placement, ProductionState, RouterState, SmartRule, Tile, World } from './world';
 
 const STEPS: readonly Tile[] = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
 
@@ -76,7 +76,7 @@ export function routerSides(rotation: Direction): readonly [Direction, Direction
 
 interface RouterLinks {
   readonly id: number;
-  readonly type: 'splitter' | 'merger';
+  readonly type: 'splitter' | 'merger' | 'smart-splitter';
   /** Splitter: left, front, right. Merger: front only. Stock and belt targets only. */
   readonly outputs: readonly (BeltTarget | null)[];
   /** Feeding conveyor ids. Splitter: back only. Merger: left, back, right. */
@@ -102,8 +102,8 @@ interface Links {
 type Layout = Pick<World, 'machines' | 'columns' | 'rows' | 'design' | 'progress'>;
 const linkCache = new WeakMap<readonly Machine[], { design: World['design']; era: EraId; chips: string; links: Links }>();
 
-function isRouter(machine: Machine | undefined): machine is Machine & { type: 'splitter' | 'merger' } {
-  return machine?.type === 'splitter' || machine?.type === 'merger';
+function isRouter(machine: Machine | undefined): machine is Machine & { type: 'splitter' | 'merger' | 'smart-splitter' } {
+  return machine?.type === 'splitter' || machine?.type === 'merger' || machine?.type === 'smart-splitter';
 }
 
 /** Where a unit leaving `from` towards `direction` goes, given the building on the next tile. */
@@ -118,7 +118,7 @@ function receiverOf(next: Tile, receiver: Machine | undefined, direction: Direct
   if (isConveyor(receiver.type) || receiver.type === 'tunnel-entrance' || receiver.type === 'ramp-up') {
     return receiver.rotation === opposite(direction) ? null : { kind: 'belt', id: receiver.id };
   }
-  if (receiver.type === 'splitter') return direction === receiver.rotation ? { kind: 'router', id: receiver.id } : null;
+  if (isSplitter(receiver.type)) return direction === receiver.rotation ? { kind: 'router', id: receiver.id } : null;
   if (receiver.type === 'merger') {
     return direction === opposite(receiver.rotation) ? null : { kind: 'router', id: receiver.id };
   }
@@ -191,14 +191,14 @@ function computeLinks(world: Layout): Links {
   const machineOutputs = outputs;
   const routers = world.machines.filter(isRouter).map(router => {
     const [left, front, right] = routerSides(router.rotation);
-    const outputSides = router.type === 'splitter' ? [left, front, right] : [front];
+    const outputSides = isSplitter(router.type) ? [left, front, right] : [front];
     const outputs = outputSides.map(side => {
       const target = targetFrom(router, side, false, true);
       if (target?.kind !== 'belt' && target?.kind !== 'stock') return null;
       feed(target, side);
       return target;
     });
-    const inputSides = router.type === 'splitter' ? [opposite(front)] : [left, opposite(front), right];
+    const inputSides = isSplitter(router.type) ? [opposite(front)] : [left, opposite(front), right];
     const inputs = inputSides.map(side => {
       const conveyor = at(neighbour(router, side));
       const link = conveyors.find(candidate => candidate.id === conveyor?.id);
@@ -277,12 +277,12 @@ function feedChain(links: Links, belt: number): FeedChain {
  * machine lacks most once the units already on the line arrive. Nothing is sent when the machine
  * needs none of the stocked items, so a full ingredient cannot block the line for the others.
  */
-function neededItem(stock: Inventory, recipe: Recipe, machineStock: Inventory, inTransit: Inventory): ItemType | undefined {
+function neededItem(stock: Inventory, recipe: Recipe, machineStock: Inventory, inTransit: Inventory, level: MachineLevel): ItemType | undefined {
   let best: ItemType | undefined;
   let bestRoom = 0;
   for (const item of ITEM_TYPES) {
     if ((stock[item] ?? 0) === 0 || (recipe.inputs[item] ?? 0) === 0) continue;
-    const room = inputRoom(recipe, machineStock, item) - (inTransit[item] ?? 0);
+    const room = inputRoom(recipe, machineStock, item, level) - (inTransit[item] ?? 0);
     if (room > bestRoom) {
       best = item;
       bestRoom = room;
@@ -330,7 +330,7 @@ export function canReceive(
   if (machine.type === 'lab') return researchStillNeeded(world.progress, world.research, item) > 0;
   const stock = world.stocks[id] ?? {};
   const recipe = machineRecipe(world, machine);
-  if (recipe) return inputRoom(recipe, stock, item) > 0;
+  if (recipe) return inputRoom(recipe, stock, item, machine.level) > 0;
   return holdCapacity(world.progress, world.research, machine) - inventoryTotal(stock) > 0;
 }
 
@@ -340,6 +340,31 @@ function beltHasRoom(belt: readonly BeltItem[] | undefined, entry = 0): boolean 
 }
 
 const EMPTY_ROUTER: RouterState = { held: null, cursor: 0 };
+
+const ANY_RULES: readonly SmartRule[] = [{ mode: 'any' }, { mode: 'any' }, { mode: 'any' }];
+
+/**
+ * Output (0 left, 1 front, 2 right) a smart splitter gives `item` to, or null while none can take it.
+ * Outputs whose rule matches the item are served in turn from `cursor`: listed items, any unit, or the
+ * rest (items no output lists). When none of them can take it, the overflow outputs are tried in order.
+ */
+export function smartOutput(
+  rules: readonly SmartRule[] | undefined, item: ItemType, cursor: number, canTake: (index: number) => boolean,
+): number | null {
+  const list = rules ?? ANY_RULES;
+  const listed = list.some(rule => rule.mode === 'items' && rule.items?.includes(item));
+  const matches = (rule: SmartRule) => rule.mode === 'any' || (rule.mode === 'items' && rule.items?.includes(item) === true) ||
+    (rule.mode === 'rest' && !listed);
+  for (let offset = 0; offset < 3; offset++) {
+    const index = (cursor + offset) % 3;
+    const rule = list[index];
+    if (rule && matches(rule) && canTake(index)) return index;
+  }
+  for (let index = 0; index < 3; index++) {
+    if (list[index]?.mode === 'overflow' && canTake(index)) return index;
+  }
+  return null;
+}
 const IDLE: ProductionState = { batch: null, output: {} };
 
 function batchOutput(recipe: Recipe, produced: Inventory, every: number | null): ItemType {
@@ -569,6 +594,16 @@ function stepLayout(world: World, company: boolean): World {
           deliver(target, held);
           held = null;
         }
+      } else if (router.type === 'smart-splitter') {
+        const index = smartOutput(machines.get(router.id)?.rules, held.item, cursor, index => {
+          const target = router.outputs[index] ?? null;
+          return target !== null && accepts(target, held!.item);
+        });
+        if (index !== null) {
+          deliver(router.outputs[index]!, held);
+          held = null;
+          cursor = (index + 1) % 3;
+        }
       } else {
         // A filtered component only takes its output; other units avoid every filtered output.
         const filters = machines.get(router.id)?.filters ?? [];
@@ -620,7 +655,7 @@ function stepLayout(world: World, company: boolean): World {
     let { batch, output } = previous;
     if (batch && batch.remaining > 0) batch = { ...batch, remaining: batch.remaining - 1 };
     const machine = machines.get(id);
-    if (batch && batch.remaining === 0 && (output[batch.item] ?? 0) < PRODUCTION.outputCapacity) {
+    if (batch && batch.remaining === 0 && (output[batch.item] ?? 0) < outputCapacity(machine?.level)) {
       output = addItems(output, batch.item, 1);
       finished = addItems(finished ?? {}, batch.item, 1);
       batch = null;
@@ -662,7 +697,7 @@ function stepLayout(world: World, company: boolean): World {
         const inTransit = chain.belts.reduce<Inventory>(
           (units, conveyor) => (belts[conveyor] ?? []).reduce((total, unit) => addItems(total, unit.item, 1), units), {},
         );
-        item = neededItem(stocks[id] ?? {}, consumer, stocks[chain.stock] ?? {}, inTransit);
+        item = neededItem(stocks[id] ?? {}, consumer, stocks[chain.stock] ?? {}, inTransit, machines.get(chain.stock)?.level ?? 1);
       } else item = mostStocked(stocks[id] ?? {});
     }
     if (!item || nextItemId >= Number.MAX_SAFE_INTEGER) continue;

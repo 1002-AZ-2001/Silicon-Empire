@@ -32,7 +32,21 @@ export const CONVEYOR = {
  * A splitter takes units from its back and hands them out in turn to its left, front and right.
  * A merger takes units in turn from its left, back and right and sends them to its front.
  */
-export const ROUTER_TYPES = ['splitter', 'merger'] as const;
+export const ROUTER_TYPES = ['splitter', 'merger', 'smart-splitter'] as const;
+
+/** Splitters hand units out to their left, front and right; the smart splitter follows a rule per output. */
+export function isSplitter(type: MachineType): type is 'splitter' | 'smart-splitter' {
+  return type === 'splitter' || type === 'smart-splitter';
+}
+
+/**
+ * Rule of one output of a smart splitter (v0.29.0): listed items, any unit, the rest (units no output
+ * lists), overflow (only when the matching outputs are full) or nothing.
+ */
+export const SMART_MODES = ['items', 'any', 'rest', 'overflow', 'none'] as const;
+export type SmartMode = (typeof SMART_MODES)[number];
+/** Items one output of a smart splitter can list. */
+export const SMART_ITEMS_PER_OUTPUT = 4;
 /** Longest conveyor line placed in one drag. */
 export const MAX_LINE_LENGTH = 256;
 
@@ -47,6 +61,7 @@ export const MACHINE_TYPES = [
   'tunnel-entrance', 'tunnel-exit', 'ramp-up', 'ramp-down',
   'solar-panel', 'battery', 'ups',
   'extractor', 'copper-mill', 'kiln', 'ferrite-furnace',
+  'smart-splitter',
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
@@ -90,7 +105,7 @@ export function isBelt(type: MachineType): type is ConveyorType | TunnelType | R
 
 /** Ground buildings an upper conveyor may pass over. */
 export function isLowBuilding(type: MachineType): boolean {
-  return isBelt(type) || type === 'splitter' || type === 'merger' || type === 'wall' || type === 'door';
+  return isBelt(type) || type === 'splitter' || type === 'smart-splitter' || type === 'merger' || type === 'wall' || type === 'door';
 }
 
 /** Buildings drawn as a line by dragging: conveyors and walls. */
@@ -207,6 +222,8 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
     capacity: 0,
     ports: [],
   },
+  /** Smart splitter (v0.29.0): a rule per output, unlocked by research or the automation licence. */
+  'smart-splitter': { width: 1, height: 1, costCents: 50_000, capacity: 0, ports: [] },
   packager: {
     width: 2,
     height: 1,
