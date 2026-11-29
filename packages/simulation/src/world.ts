@@ -1,6 +1,6 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  BUYBACK_PERCENT, CONTRACTS, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  BUYBACK_PERCENT, CONTRACTS, DEPOSIT_MACHINES, PIPES, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ProjectId,
@@ -189,6 +189,10 @@ export interface World {
   readonly utilities: Utilities;
   /** Tiles with a cable, in ascending order. Cables lie under buildings and conveyors. */
   readonly cables: readonly number[];
+  /** Tiles with a pipe, in ascending order (v0.31.0); absent when none. Pipes lie under buildings. */
+  readonly pipes?: readonly number[];
+  /** Power plants burning their fuel: ticks left by plant id (v0.31.0); absent when none burns. */
+  readonly burners?: Readonly<Record<string, number>>;
   /** Battery charges and breaker of this layout. */
   readonly energy: EnergyState;
   /** Plot bought at the start (v0.26.0); absent means the old workshop plot. */
@@ -221,6 +225,8 @@ export type Command =
   | { readonly kind: 'buy-parcel'; readonly parcel: number }
   | { readonly kind: 'lay-cable'; readonly tiles: readonly Tile[] }
   | { readonly kind: 'remove-cable'; readonly tiles: readonly Tile[] }
+  | { readonly kind: 'lay-pipe'; readonly tiles: readonly Tile[] }
+  | { readonly kind: 'remove-pipe'; readonly tiles: readonly Tile[] }
   | { readonly kind: 'repair'; readonly id: number }
   | { readonly kind: 'set-restock'; readonly id: number; readonly items: readonly ItemType[]; readonly lots?: number }
   | { readonly kind: 'set-output-filter'; readonly id: number; readonly port: number; readonly item: ItemType | null }
@@ -268,7 +274,7 @@ export type Command =
 
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
-  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'set-output-filter', 'configure', 'set-priority', 'set-rules',
+  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'lay-pipe', 'remove-pipe', 'repair', 'set-restock', 'set-output-filter', 'configure', 'set-priority', 'set-rules',
   'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'take-out', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
@@ -446,9 +452,9 @@ export function checkMove(world: World, machine: Machine, placement: Placement):
   if (!ROTATIONS.includes(placement.rotation) || !Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out-of-bounds';
   if (world.production[machine.id]?.batch) return 'production-busy';
   if (world.deliveries.some(delivery => delivery.dockId === machine.id)) return 'deliveries-pending';
-  // An extractor only moves onto another deposit, carrying no ore of the old one.
-  if (machine.type === 'extractor' && (!depositAt(world, placement) || world.production[machine.id])) {
-    return depositAt(world, placement) ? 'production-busy' : 'no-deposit';
+  // A building that works a deposit only moves onto another deposit of its kind, carrying nothing of the old one.
+  if (DEPOSIT_MACHINES[machine.type] && (!depositFor(world, machine.type, placement) || world.production[machine.id])) {
+    return depositFor(world, machine.type, placement) ? 'production-busy' : 'no-deposit';
   }
   return checkFootprint(world, placement, machine.id);
 }
@@ -465,6 +471,19 @@ export function depositsOf(world: Pick<World, 'plot' | 'region'>): readonly Depo
   return world.region ? [] : PLOTS[world.plot ?? 'workshop'].deposits;
 }
 
+/** Deposit of a kind `type` works, anchored at a tile. */
+export function depositFor(world: Pick<World, 'plot' | 'region'>, type: MachineType, tile: Tile): Deposit | undefined {
+  const deposit = depositAt(world, tile);
+  return deposit && DEPOSIT_MACHINES[type]?.includes(deposit.ore) ? deposit : undefined;
+}
+
+/** Fields a building takes from its deposit: the ore of an extractor, the purity of every deposit building. */
+export function depositFields(world: Pick<World, 'plot' | 'region'>, type: MachineType, tile: Tile): { ore?: OreType; purity?: Purity } {
+  const deposit = depositFor(world, type, tile);
+  if (!deposit) return {};
+  return type === 'extractor' ? { ore: deposit.ore as OreType, purity: deposit.purity } : { purity: deposit.purity };
+}
+
 /** Deposit anchored at a tile, where an extractor can stand. */
 export function depositAt(world: Pick<World, 'plot' | 'region'>, tile: Tile): Deposit | undefined {
   return depositsOf(world).find(deposit => deposit.x === tile.x && deposit.y === tile.y);
@@ -478,7 +497,7 @@ export function checkBuild(world: World, placement: Placement): BuildError | nul
     const cleared = applyCommand(world, { kind: 'demolish-many', ids: replaced.map(machine => machine.id) });
     return cleared.ok ? checkBuild(cleared.world, placement) : 'occupied';
   }
-  if (placement.type === 'extractor' && !depositAt(world, placement)) return 'no-deposit';
+  if (DEPOSIT_MACHINES[placement.type] && !depositFor(world, placement.type, placement)) return 'no-deposit';
   const elevatedError = checkElevated(world, placement);
   if (elevatedError) return elevatedError;
   if (placement.type === 'headquarters' && world.machines.some(machine => machine.type === 'headquarters')) return 'unique';
@@ -654,6 +673,36 @@ export function checkCables(world: World, tiles: readonly Tile[], laying = true)
   if (tiles.some(tile => !ownsTile(world, tile))) return 'not-owned';
   if (world.capitalCents < cableCost(world, tiles)) return 'insufficient-funds';
   return null;
+}
+
+/** Pipe tiles a stroke adds (laying) or removes, in stroke order, without repeats. */
+export function pipeChanges(world: World, tiles: readonly Tile[], laying: boolean): number[] {
+  const pipes = world.pipes ?? [];
+  const changed: number[] = [];
+  for (const tile of tiles) {
+    const index = tile.y * world.columns + tile.x;
+    if (!changed.includes(index) && pipes.includes(index) !== laying) changed.push(index);
+  }
+  return changed;
+}
+
+export function pipeCost(world: World, tiles: readonly Tile[]): number {
+  return pipeChanges(world, tiles, true).length * PIPES.costCents;
+}
+
+/** Pipes are laid like cables: on owned land, once pipes are unlocked. */
+export function checkPipes(world: World, tiles: readonly Tile[], laying = true): BuildError | null {
+  if (laying && !pipesUnlocked(world)) return 'locked';
+  const reason = checkCables(world, tiles, false);
+  if (reason) return reason;
+  if (!laying) return null;
+  if (tiles.some(tile => !ownsTile(world, tile))) return 'not-owned';
+  return world.capitalCents < pipeCost(world, tiles) ? 'insufficient-funds' : null;
+}
+
+/** Pipes come with the first fluid building that can be built. */
+export function pipesUnlocked(world: Pick<World, 'progress' | 'research'>): boolean {
+  return (['water-pump', 'oil-pump', 'well-extractor', 'fluid-tank'] as const).some(type => machineUnlocked(world, type));
 }
 
 /** Buying land opens at a milestone in progression; the parcel must be next to the owned land. */
@@ -1258,6 +1307,20 @@ export function applyCommand(world: World, command: Command): CommandResult {
     };
   }
 
+  if (command.kind === 'lay-pipe' || command.kind === 'remove-pipe') {
+    const laying = command.kind === 'lay-pipe';
+    const reason = checkPipes(world, command.tiles, laying);
+    if (reason) return { ok: false, reason };
+    const changed = pipeChanges(world, command.tiles, laying);
+    if (changed.length === 0) return { ok: true, world, machine: null };
+    const pipes = laying
+      ? [...world.pipes ?? [], ...changed].sort((a, b) => a - b)
+      : (world.pipes ?? []).filter(tile => !changed.includes(tile));
+    const next: World = { ...world, pipes, capitalCents: world.capitalCents - (laying ? changed.length * PIPES.costCents : 0) };
+    if (pipes.length === 0) delete (next as { pipes?: readonly number[] }).pipes;
+    return { ok: true, machine: null, world: next };
+  }
+
   if (command.kind === 'repair') {
     const machine = world.machines.find(candidate => candidate.id === command.id);
     if (!machine) return { ok: false, reason: 'missing-machine' };
@@ -1361,10 +1424,9 @@ export function applyCommand(world: World, command: Command): CommandResult {
       return cleared.ok ? applyCommand(cleared.world, command) : cleared;
     }
     const { type, rotation, x, y } = command;
-    const deposit = type === 'extractor' ? depositAt(world, command) : undefined;
     const machine: Machine = {
       type, rotation, x, y, id: world.nextMachineId, paidCents: buildCost(command), ...(command.elevated ? { elevated: true } : {}),
-      ...(deposit ? { ore: deposit.ore, purity: deposit.purity } : {}),
+      ...depositFields(world, type, command),
     };
     return {
       ok: true,
@@ -1396,8 +1458,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
   if (command.kind === 'move') {
     const reason = checkMove(world, machine, { type: machine.type, x: command.x, y: command.y, rotation: command.rotation, elevated: machine.elevated });
     if (reason) return { ok: false, reason };
-    const deposit = machine.type === 'extractor' ? depositAt(world, command) : undefined;
-    const moved = { ...machine, x: command.x, y: command.y, rotation: command.rotation, ...(deposit ? { ore: deposit.ore, purity: deposit.purity } : {}) };
+    const moved: Machine = { ...machine, x: command.x, y: command.y, rotation: command.rotation, ...depositFields(world, machine.type, command) };
     return { ok: true, world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? moved : candidate) }, machine: moved };
   }
 

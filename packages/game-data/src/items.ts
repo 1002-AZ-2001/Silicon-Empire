@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const ITEM_CATEGORIES = [
-  'cpu', 'gpu', 'ram', 'storage', 'motherboard', 'power-supply', 'case', 'packaging', 'product', 'raw', 'component',
+  'cpu', 'gpu', 'ram', 'storage', 'motherboard', 'power-supply', 'case', 'packaging', 'product', 'raw', 'component', 'fluid',
 ] as const;
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 
@@ -27,6 +27,9 @@ export const ITEM_TYPES = [
   'silicon-wafer', 'chip-substrate', 'chip-ram', 'chip-cpu', 'chip-gpu',
   // Ores dug out of the deposits of a plot (v0.26.0).
   'copper-ore', 'quartz-sand', 'iron-ore',
+  // v0.31.0: coal, and fluids that only travel through pipes.
+  'coal', 'water', 'crude-oil', 'fuel', 'nitrogen',
+  'wood-pellets', 'fuel-rod', 'nuclear-waste', 'fusion-core',
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
@@ -211,4 +214,15 @@ export const ITEMS = z.record(z.enum(ITEM_TYPES), itemDefinition.readonly()).rea
   'copper-ore': { category: 'raw', manufacturer: 'Gisement', unitCostCents: 600 },
   'quartz-sand': { category: 'raw', manufacturer: 'Gisement', unitCostCents: 500 },
   'iron-ore': { category: 'raw', manufacturer: 'Gisement', unitCostCents: 700 },
+  coal: { category: 'raw', manufacturer: 'Gisement', unitCostCents: 400 },
+  // One unit of a fluid is a cubic metre; fluids are never sold loose.
+  water: { category: 'fluid', manufacturer: 'Gisement', unitCostCents: null },
+  'crude-oil': { category: 'fluid', manufacturer: 'Gisement', unitCostCents: null },
+  fuel: { category: 'fluid', manufacturer: 'Silicon Empire', unitCostCents: null },
+  nitrogen: { category: 'fluid', manufacturer: 'Gisement', unitCostCents: null },
+  // Fuels of the power plants, and what the nuclear plant leaves behind.
+  'wood-pellets': { category: 'raw', manufacturer: 'Sylvane', unitCostCents: 300 },
+  'fuel-rod': { category: 'raw', manufacturer: 'Atomeris', unitCostCents: 400_000 },
+  'nuclear-waste': { category: 'raw', manufacturer: 'Silicon Empire', unitCostCents: null },
+  'fusion-core': { category: 'component', manufacturer: 'Silicon Empire', unitCostCents: null },
 } satisfies Record<ItemType, z.input<typeof itemDefinition>>);

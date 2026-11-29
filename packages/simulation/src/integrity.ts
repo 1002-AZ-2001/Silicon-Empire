@@ -1,7 +1,7 @@
 import {
   CONVEYOR, ITEM_TYPES, MILESTONES, MILESTONE_IDS, PURCHASE, outputCapacity, RESEARCH, RESEARCH_IDS, SKILL_LEVELS, STAFF, SUPPLIERS,
   WORKSHOP, FLOOR_TYPES, LAND, CAREER, POWER, POWER_USE_KW, ROLES, WEAR, LOANS, LOAN_IDS, MARKET_PRICES,
-  CLOCK, PROTOTYPE, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, UPGRADE_LEVELS, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
+  CLOCK, DEPOSIT_MACHINES, PLANT_BUFFERS, POWER_PLANTS, isFluid, PROTOTYPE, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, UPGRADE_LEVELS, isClockable, isComponentMachine, maxClock, ABROAD, CALENDAR, CAMPAIGN_SIZES, ENERGY, PLOTS, PLOT_IDS, plotBudget, STORAGE_UNITS, UTILITY_LEVELS, COMPETITION, MARKETING, MARKET_IDS, REGIONS, RIVALS, RIVAL_IDS, START_YEARS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, designParts, designPower, eraIndex, eraOfYear, isBelt, isConveyor, isLowBuilding, sameDesign,
 } from '@silicon-empire/game-data';
 import type { ItemType, MarketId, MilestoneId, ProjectId, RivalId } from '@silicon-empire/game-data';
 import { addItems, fitsInputStock, inventoryTotal, mergeInventories } from './inventory';
@@ -25,7 +25,7 @@ import { initialParcelsOf, landConnected, landSpent, ownsFootprint, ownsTile } f
 import { HOME_ONLY_MACHINES, allMachines, layoutsOf } from './sites';
 import { MAX_TRANSFER_TICKS, placeOf, validRoute } from './transfers';
 import type { Place } from './transfers';
-import { MERGER_INPUTS, ROUTER_SIDES, buybackValue, depositAt, dockOutputs, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, refundedCents, validHouseChips, validSmartRules } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, buybackValue, depositFor, dockOutputs, filterSlots, fitsMap, footprintOf, landUnlocked, layersOf, machineUnlocked, refundedCents, validHouseChips, validSmartRules } from './world';
 import type { Machine, World } from './world';
 
 /** Milestones were completed in an order the rules allow, and deliveries match the remaining costs. */
@@ -276,9 +276,21 @@ function checkEnergy(world: World): boolean {
 
 function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCents: number } | null {
   if (!checkEnergy(world)) return null;
+  // Burning plants: real plants of the layout, with no more ticks left than one set of fuel lasts.
+  if (world.burners !== undefined && (!world.utilities.enabled || Object.keys(world.burners).length === 0 || Object.entries(world.burners).some(([id, remaining]) => {
+    const plant = POWER_PLANTS[world.machines.find(machine => String(machine.id) === id)?.type ?? 'wall'];
+    return !plant || !Number.isInteger(remaining) || remaining < 1 || remaining > plant.burnTicks;
+  }))) return null;
   if (world.parcels.some((parcel, index) => !Number.isInteger(parcel) || parcel < 0 ||
     parcel >= LAND.gridColumns * LAND.gridRows || (index > 0 && parcel <= (world.parcels[index - 1] as number))) ||
     !landConnected(world) || (world.parcels.length > initialParcelsOf(world).length && !landUnlocked(world.progress))) return null;
+  let previousPipe = -1;
+  if (world.pipes !== undefined && world.pipes.length === 0) return null;
+  for (const tile of world.pipes ?? []) {
+    if (!Number.isInteger(tile) || tile <= previousPipe || tile >= world.columns * world.rows ||
+      !ownsTile(world, { x: tile % world.columns, y: Math.floor(tile / world.columns) })) return null;
+    previousPipe = tile;
+  }
   let previousCable = -1;
   for (const tile of world.cables) {
     if (!Number.isInteger(tile) || tile <= previousCable || tile >= world.columns * world.rows ||
@@ -315,9 +327,11 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
       !ownsFootprint(world, footprint)) return null;
     if (!unlocked.has(machine.type) && !machineUnlocked(world, machine.type)) return null;
     if (machine.elevated !== undefined && (machine.elevated !== true || !isConveyor(machine.type) || !machineUnlocked(world, 'ramp-up'))) return null;
-    // An extractor stands on a deposit and digs its ore; no other building carries an ore.
-    const deposit = machine.type === 'extractor' ? depositAt(world, machine) : undefined;
-    if (machine.type === 'extractor' ? !deposit || machine.ore !== deposit.ore || machine.purity !== deposit.purity
+    // A deposit building stands on a deposit of its kind and carries its purity (and an extractor its ore);
+    // no other building carries either.
+    const deposit = DEPOSIT_MACHINES[machine.type] ? depositFor(world, machine.type, machine) : undefined;
+    if (DEPOSIT_MACHINES[machine.type]
+      ? !deposit || machine.purity !== deposit.purity || machine.ore !== (machine.type === 'extractor' ? deposit.ore : undefined)
       : machine.ore !== undefined || machine.purity !== undefined) return null;
     // Every level up to the machine's own must be open to it.
     if (machine.level !== undefined && (!UPGRADE_LEVELS.includes(machine.level) ||
@@ -385,8 +399,15 @@ function checkLayout(world: World, ids: LayoutIds): { held: Inventory; bookedCen
     const total = inventoryTotal(stock);
     if (!machine || total === 0) return null;
     const recipe = machineRecipe(world, machine);
+    const plant = POWER_PLANTS[machine.type];
     if (recipe) {
       if (!fitsInputStock(recipe, stock, machine.level)) return null;
+    } else if (plant) {
+      // A power plant holds its fuels, a few sets at most, and its waste.
+      if (ITEM_TYPES.some(item => (stock[item] ?? 0) > (item === plant.waste ? PLANT_BUFFERS.waste : (plant.fuels[item] ?? 0) * PLANT_BUFFERS.fuelSets))) return null;
+    } else if (ITEM_TYPES.some(item => (stock[item] ?? 0) > 0 && isFluid(item) !== (machine.type === 'fluid-tank'))) {
+      // A tank holds fluids only; other stores never hold fluids.
+      return null;
     } else if (total > holdCapacity(world.progress, world.research, machine)) {
       return null;
     }

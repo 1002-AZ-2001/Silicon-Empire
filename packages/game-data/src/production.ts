@@ -109,7 +109,7 @@ export const COMPONENT_RECIPES = {
 } as const satisfies Partial<Record<MachineType, Recipe>>;
 
 /** Ores and how fast an extractor digs them: one unit every `ticks` on a normal deposit, scaled by purity in percent. */
-export const ORES = ['copper-ore', 'quartz-sand', 'iron-ore'] as const;
+export const ORES = ['copper-ore', 'quartz-sand', 'iron-ore', 'coal'] as const;
 export type OreType = (typeof ORES)[number];
 export const PURITIES = ['poor', 'normal', 'rich'] as const;
 export type Purity = (typeof PURITIES)[number];
@@ -117,6 +117,42 @@ export const EXTRACTION = {
   ticks: 60,
   purityPercent: { poor: 50, normal: 100, rich: 200 } as Readonly<Record<Purity, number>>,
 } as const;
+
+/** Fluids (v0.31.0): items that move through pipes, never on conveyors. */
+export const FLUIDS = ['water', 'crude-oil', 'fuel', 'nitrogen'] as const;
+export type FluidType = (typeof FLUIDS)[number];
+
+export function isFluid(item: ItemType): item is FluidType {
+  return (FLUIDS as readonly ItemType[]).includes(item);
+}
+
+/** What a deposit holds: an ore for extractors, or a spring, oil, a gas field, a gas well or a geyser. */
+export const DEPOSIT_KINDS = [...ORES, 'water', 'oil', 'gas-field', 'gas-well', 'geyser'] as const;
+export type DepositKind = (typeof DEPOSIT_KINDS)[number];
+
+/** Buildings set exactly on a deposit, and the deposits each one takes. */
+export const DEPOSIT_MACHINES: Readonly<Partial<Record<MachineType, readonly DepositKind[]>>> = {
+  extractor: ORES,
+  'water-pump': ['water'],
+  'oil-pump': ['oil'],
+  pressurizer: ['gas-field'],
+  'well-extractor': ['gas-well'],
+  geothermal: ['geyser'],
+};
+
+/** Pumps and well heads: the fluid they draw, one unit every `ticks` on a normal deposit. */
+export const FLUID_EXTRACTION = {
+  'water-pump': { output: 'water', ticks: 30 },
+  'oil-pump': { output: 'crude-oil', ticks: 60 },
+  'well-extractor': { output: 'nitrogen', ticks: 40 },
+} as const satisfies Partial<Record<MachineType, { output: FluidType; ticks: number }>>;
+
+/**
+ * Pipes (v0.31.0): laid like cables, under buildings; a building standing on a pipe tile is on its
+ * network. A network moves at most `unitsPerSecond` units of each fluid every second. A tank stores
+ * fluids only; a well head draws gas only within `pressurizerRange` tiles of a running pressurizer.
+ */
+export const PIPES = { costCents: 1_000, unitsPerSecond: 10, pressurizerRange: 16 } as const;
 
 export function isOre(item: ItemType): item is OreType {
   return (ORES as readonly ItemType[]).includes(item);
@@ -222,6 +258,10 @@ export function recipeOf(
 ): Recipe | undefined {
   // An extractor digs the ore of the deposit it stands on, without inputs.
   if (type === 'extractor') return ore ? { inputs: {}, output: ore, ticks: EXTRACTION.ticks } : undefined;
+  if (type in FLUID_EXTRACTION) {
+    const { output, ticks } = FLUID_EXTRACTION[type as keyof typeof FLUID_EXTRACTION];
+    return { inputs: {}, output, ticks };
+  }
   if (alternate) return isComponentMachine(type) ? ALTERNATE_RECIPES[type] : undefined;
   const recipe = baseRecipe(type, model, design, era);
   return recipe && type === 'assembler' && chips.length > 0 ? { ...recipe, inputs: withHouseChips(recipe.inputs, chips) } : recipe;

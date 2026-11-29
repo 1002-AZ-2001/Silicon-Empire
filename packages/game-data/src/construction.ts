@@ -62,6 +62,8 @@ export const MACHINE_TYPES = [
   'solar-panel', 'battery', 'ups',
   'extractor', 'copper-mill', 'kiln', 'ferrite-furnace',
   'smart-splitter',
+  'water-pump', 'oil-pump', 'pressurizer', 'well-extractor', 'fluid-tank',
+  'biomass-burner', 'coal-generator', 'fuel-generator', 'geothermal', 'nuclear-plant', 'fusion-reactor',
 ] as const;
 export type MachineType = (typeof MACHINE_TYPES)[number];
 
@@ -146,7 +148,8 @@ const port = z.strictObject({
 const machineDefinition = z.strictObject({
   width: z.int().min(1).max(WORKSHOP.columns),
   height: z.int().min(1).max(WORKSHOP.rows),
-  costCents: z.int().nonnegative().max(WORKSHOP.initialCapitalCents),
+  // Late power plants cost more than a starting capital (v0.31.0).
+  costCents: z.int().nonnegative().max(WORKSHOP.initialCapitalCents * 20),
   /** Units held in the machine inventory. 0 means no inventory. */
   capacity: z.int().nonnegative(),
   ports: z.array(port.readonly()).readonly(),
@@ -227,6 +230,22 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
   },
   /** Smart splitter (v0.29.0): a rule per output, unlocked by research or the automation licence. */
   'smart-splitter': { width: 1, height: 1, costCents: 50_000, capacity: 0, ports: [] },
+  /** Fluids (v0.31.0): pumps and well heads on their deposits, a pressurizer on a gas field, a tank. Pipes carry the fluids. */
+  'water-pump': { width: 2, height: 2, costCents: 500_000, capacity: 0, ports: [] },
+  'oil-pump': { width: 2, height: 2, costCents: 900_000, capacity: 0, ports: [] },
+  pressurizer: { width: 2, height: 2, costCents: 1_500_000, capacity: 0, ports: [] },
+  'well-extractor': { width: 2, height: 2, costCents: 400_000, capacity: 0, ports: [] },
+  'fluid-tank': { width: 2, height: 2, costCents: 300_000, capacity: 400, ports: [] },
+  /** Power plants (v0.31.0): solid fuels by conveyor, water and fuel by pipe; the nuclear plant sends out its waste. */
+  'biomass-burner': { width: 2, height: 2, costCents: 150_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }] },
+  'coal-generator': { width: 3, height: 2, costCents: 600_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }] },
+  'fuel-generator': { width: 3, height: 2, costCents: 1_200_000, capacity: 0, ports: [] },
+  geothermal: { width: 2, height: 2, costCents: 2_000_000, capacity: 0, ports: [] },
+  'nuclear-plant': {
+    width: 4, height: 4, costCents: 15_000_000, capacity: 0,
+    ports: [{ kind: 'input', side: 2, offset: 0 }, { kind: 'output', side: 0, offset: 1 }],
+  },
+  'fusion-reactor': { width: 4, height: 4, costCents: 30_000_000, capacity: 0, ports: [{ kind: 'input', side: 2, offset: 0 }] },
   packager: {
     width: 2,
     height: 1,

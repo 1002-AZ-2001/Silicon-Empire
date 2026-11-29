@@ -1,5 +1,5 @@
 import {
-  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PURCHASE, outputCapacity, REGIONS, TRANSFER, TUNNEL, ELEVATED, MARKETING, UTILITY_LEVELS, isBelt, isConveyor, isRamp, isSplitter, marketOfModel, recipeOf,
+  CONVEYOR, CONVEYOR_SPEEDS, ITEM_TYPES, MACHINES, MILESTONES, PURCHASE, outputCapacity, REGIONS, TRANSFER, TUNNEL, ELEVATED, MARKETING, UTILITY_LEVELS, FLUIDS, PIPES, PLANT_BUFFERS, POWER_PLANTS, TIME, isBelt, isConveyor, isFluid, isRamp, isSplitter, marketOfModel, recipeOf,
 } from '@silicon-empire/game-data';
 import type { Direction, EraId, MachineLevel, ItemType, PortDefinition, Recipe, SubsidiaryProduct } from '@silicon-empire/game-data';
 import { addItems, inputRoom, inventoryTotal, mergeInventories, mostStocked } from './inventory';
@@ -7,6 +7,8 @@ import type { Inventory } from './inventory';
 import { chipsOf, eraOf, machineRecipe, milestoneDone, stillNeeded } from './progress';
 import type { Progress } from './progress';
 import { LEVELS, ROLE_EFFECTS, WEAR } from '@silicon-empire/game-data';
+import { pipeNetworks } from './fluids';
+import { fuelRoom } from './plants';
 import { contractTakes, deliverToContract, refreshContracts } from './contracts';
 import { finishAnalysis, holdCapacity, projectTicks, researchPartsDone, researchStillNeeded } from './research';
 import type { ResearchState } from './research';
@@ -182,7 +184,9 @@ function computeLinks(world: Layout): Links {
   const outputs = world.machines.flatMap(machine => {
     const recipe = machineRecipe(world, machine);
     // A receiving dock can reserve each output port to one item; its other ports then send everything else.
-    const filters = machine.outputFilters ?? [];
+    // A nuclear plant's output sends only its waste, never its fuel.
+    const waste = POWER_PLANTS[machine.type]?.waste;
+    const filters = waste ? [waste] : machine.outputFilters ?? [];
     const reserved = filters.filter((item): item is ItemType => item !== null);
     let outputIndex = -1;
     return portsOf(machine).flatMap((port): Links['outputs'][number][] => {
@@ -342,6 +346,7 @@ export function canReceive(
     return acceptsSale(world.sales, item) || (world.progress.career !== undefined && marketPrice(item) !== undefined);
   }
   if (machine.type === 'lab') return researchStillNeeded(world.progress, world.research, item) > 0;
+  if (POWER_PLANTS[machine.type]) return fuelRoom(machine, world.stocks[id] ?? {}, item) > 0;
   const stock = world.stocks[id] ?? {};
   const recipe = machineRecipe(world, machine);
   if (recipe) return inputRoom(recipe, stock, item, machine.level) > 0;
@@ -728,13 +733,92 @@ function stepLayout(world: World, company: boolean): World {
         item = neededItem(stock, consumer, stocks[chain.stock] ?? {}, inTransit, machines.get(chain.stock)?.level ?? 1);
       } else item = mostStocked(stock);
     }
-    if (!item || nextItemId >= Number.MAX_SAFE_INTEGER) continue;
+    // Fluids leave through pipes only.
+    if (!item || isFluid(item) || nextItemId >= Number.MAX_SAFE_INTEGER) continue;
     if (router !== undefined ? routers[router]?.held : belt === undefined || !beltHasRoom(belts[belt])) continue;
     if (fromProduction) setProduction(id, { ...fromProduction, output: addItems(fromProduction.output, item, -1) });
     else setStock(id, current => addItems(current, item, -1));
     if (router !== undefined) setRouter(router, { ...routers[router] ?? EMPTY_ROUTER, held: { id: nextItemId, item } });
     else if (belt !== undefined) enterBelt(belt, { id: nextItemId, item, position: 0 });
     nextItemId += 1;
+  }
+
+  // Power plants burn one set of fuel at a time and leave their waste in stock for the output port.
+  let burners = world.burners;
+  if (world.utilities.enabled) {
+    for (const machine of world.machines) {
+      const plant = POWER_PLANTS[machine.type];
+      if (!plant) continue;
+      let remaining = burners?.[machine.id] ?? 0;
+      if (remaining > 0) remaining -= 1;
+      if (remaining === 0) {
+        const stock = stocks[machine.id] ?? {};
+        const fueled = Object.entries(plant.fuels).every(([item, count]) => (stock[item as ItemType] ?? 0) >= (count ?? 0));
+        const wasteRoom = !plant.waste || (stock[plant.waste] ?? 0) < PLANT_BUFFERS.waste;
+        if (fueled && wasteRoom) {
+          setStock(machine.id, current => ITEM_TYPES.reduce(
+            (left, item) => (plant.fuels[item] ? addItems(left, item, -(plant.fuels[item] ?? 0)) : left), current,
+          ));
+          record({ consumed: mergeInventories(ledger.consumed, plant.fuels) });
+          if (plant.waste) {
+            const waste = plant.waste;
+            setStock(machine.id, current => addItems(current, waste, 1));
+            record({ produced: addItems(ledger.produced, waste, 1) });
+          }
+          remaining = plant.burnTicks;
+        }
+      }
+      if (remaining !== (burners?.[machine.id] ?? 0)) {
+        const next: Record<string, number> = { ...burners };
+        if (remaining > 0) next[machine.id] = remaining;
+        else delete next[machine.id];
+        burners = Object.keys(next).length > 0 ? next : undefined;
+      }
+    }
+  }
+
+  // Pipes move fluids once a second: from the outputs of pumps and plants to the machines that use them,
+  // the surplus into tanks, then from tanks to machines still short; at most `unitsPerSecond` of each fluid.
+  if (tick % TIME.ticksPerSecond === 0 && world.pipes?.length) {
+    for (const network of pipeNetworks(world)) {
+      for (const fluid of FLUIDS) {
+        let budget = PIPES.unitsPerSecond;
+        const isTank = (id: number) => machines.get(id)?.type === 'fluid-tank';
+        const room = (id: number) => {
+          const machine = machines.get(id);
+          if (!machine) return 0;
+          if (isTank(id)) return holdCapacity(progress, research, machine) - inventoryTotal(stocks[id] ?? {});
+          const recipe = producerRecipes.get(id);
+          return recipe ? Math.max(0, inputRoom(recipe, stocks[id] ?? {}, fluid, machine.level)) : fuelRoom(machine, stocks[id] ?? {}, fluid);
+        };
+        const sources = network.machines.filter(id => !isTank(id) && (production[id]?.output[fluid] ?? 0) > 0);
+        const tanks = network.machines.filter(isTank);
+        const users = network.machines.filter(id => !isTank(id));
+        const move = (from: readonly number[], fromTanks: boolean, to: readonly number[]) => {
+          for (const sink of to) {
+            let wanted = Math.min(room(sink), budget);
+            for (const source of from) {
+              if (wanted <= 0) break;
+              if (source === sink) continue;
+              const held = fromTanks ? stocks[source]?.[fluid] ?? 0 : production[source]?.output[fluid] ?? 0;
+              const units = Math.min(held, wanted);
+              if (units <= 0) continue;
+              if (fromTanks) setStock(source, current => addItems(current, fluid, -units));
+              else {
+                const state = production[source]!;
+                setProduction(source, { ...state, output: addItems(state.output, fluid, -units) });
+              }
+              setStock(sink, current => addItems(current, fluid, units));
+              wanted -= units;
+              budget -= units;
+            }
+          }
+        };
+        move(sources, false, users);
+        move(sources, false, tanks);
+        move(tanks, true, users);
+      }
+    }
   }
 
   // Company calendars run once per tick, with the home workshop.
@@ -840,12 +924,17 @@ function stepLayout(world: World, company: boolean): World {
     })));
   }
 
-  return {
+  const next: World = {
     ...world, tick, capitalCents, belts, stocks, routers, production, progress, sales, deliveries, research, staff, ledger, nextItemId, contracts,
     ...(finished ? { finished } : {}),
     energy: advanceEnergy(world),
     wear, utilities, transfers,
   };
+  if (burners) return burners === world.burners ? next : { ...next, burners };
+  if (!next.burners) return next;
+  const withoutBurners = { ...next };
+  delete (withoutBurners as { burners?: World['burners'] }).burners;
+  return withoutBurners;
 }
 
 export type BeltStatus = 'empty' | 'moving' | 'blocked';
