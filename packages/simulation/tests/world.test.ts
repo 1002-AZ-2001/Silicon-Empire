@@ -1,4 +1,4 @@
-import { MACHINES, STAFF, WORKSHOP } from '@silicon-empire/game-data';
+import { MACHINES, STAFF, WORKSHOP, CONTRACTS } from '@silicon-empire/game-data';
 import { describe, expect, it, vi } from 'vitest';
 import {
   Simulation, applyCommand, candidatesFor, checkBuild, createWorld, demolitionRefund, footprintOf, machineAt,
@@ -37,7 +37,10 @@ describe('construction', () => {
       },
       sites: [],
       transfers: { list: [], nextId: 1, spentCents: 0 },
+      // The first board offers what a sandbox can already make.
+      contracts: expect.objectContaining({ active: [], mission: 0, refreshTick: CONTRACTS.refreshTicks, paidCents: 0 }),
     });
+    expect(createWorld().contracts.offers).toHaveLength(CONTRACTS.offers);
   });
 
   it('débite le prix exact et permet d’inspecter toute l’emprise', () => {

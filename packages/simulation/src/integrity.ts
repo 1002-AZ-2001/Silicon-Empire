@@ -18,6 +18,7 @@ import { candidatesFor, postAccepts } from './staff';
 import { validCompany } from './company';
 import { regionOpen, transitTicks, validSubsidiarySettings } from './abroad';
 import { careerDate, techAvailable, techSpent } from './career';
+import { validContracts } from './contracts';
 import { supplyBounds } from './competition';
 import type { CareerState } from './career';
 import { initialParcelsOf, landConnected, landSpent, ownsFootprint, ownsTile } from './land';
@@ -507,11 +508,16 @@ export function checkIntegrity(world: World): boolean {
   const capitalCeiling = (career ? CAREER.initialCapitalCents + career.borrowedCents + career.marketRevenueCents + career.abroad.revenueCents
     : WORKSHOP.initialCapitalCents) +
     rewardsEarned(world.progress) + (world.progress.rewardBonusCents ?? 0) + revenueCents + (world.plot ? plotBudget(career !== undefined) : 0) +
-    refundedCents(world.ledger);
+    refundedCents(world.ledger) + world.contracts.paidCents;
+  if (!validContracts(world.progress, world.contracts, world.tick)) return false;
+  // Only home shipping docks without a route fill a contract, and only one they could have been given.
+  if (world.machines.some(machine => machine.contract !== undefined && (machine.type !== 'shipping' || machine.route !== undefined ||
+    (machine.contract !== 'mission' && (!Number.isSafeInteger(machine.contract) || machine.contract < 1 || machine.contract >= world.contracts.nextId))))) return false;
+  if (world.sites.some(site => site.machines.some(machine => machine.contract !== undefined))) return false;
   if (!checkTransfers(world)) return false;
   let bookedCapital = world.capitalCents + world.ledger.purchaseSpentCents + world.staff.paidCents + world.transfers.spentCents +
     (career ? career.repaidCents + techSpent(career) + career.retoolCents + career.abroad.spentCents + career.competition.marketingSpentCents : 0) +
-    world.utilities.spentCents + (world.plot ? PLOTS[world.plot].priceCents : 0);
+    world.utilities.spentCents + (world.plot ? PLOTS[world.plot].priceCents : 0) + world.contracts.penaltyCents;
 
   const ids: LayoutIds = { machines: new Set(), items: new Set() };
   // Goods between two sites are still the company's.
@@ -534,7 +540,7 @@ export function checkIntegrity(world: World): boolean {
   // Units sold back left the company; each one was bought first.
   const refunded = world.ledger.refunded ?? {};
   if (ITEM_TYPES.some(item => (refunded[item] ?? 0) > (purchased[item] ?? 0) || ((refunded[item] ?? 0) > 0 && buybackValue(item, 1) === null))) return false;
-  const left = [held, discarded, consumed, delivered, shipped, refunded, world.progress.career?.marketShipped ?? {}].reduce(mergeInventories, {});
+  const left = [held, discarded, consumed, delivered, shipped, refunded, world.contracts.delivered, world.progress.career?.marketShipped ?? {}].reduce(mergeInventories, {});
   const completedCosts = world.progress.completed.map(id => MILESTONES[id].cost);
   const researchCosts = [
     ...world.research.completed.map(id => RESEARCH[id].cost),

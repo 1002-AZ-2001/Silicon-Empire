@@ -16,3 +16,4 @@ export * from './eras';
 export * from './regions';
 export * from './competition';
 export * from './marketing';
+export * from './contracts';

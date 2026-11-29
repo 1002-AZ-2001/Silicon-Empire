@@ -7,6 +7,7 @@ import type { Inventory } from './inventory';
 import { chipsOf, eraOf, machineRecipe, milestoneDone, stillNeeded } from './progress';
 import type { Progress } from './progress';
 import { LEVELS, ROLE_EFFECTS, WEAR } from '@silicon-empire/game-data';
+import { contractTakes, deliverToContract, refreshContracts } from './contracts';
 import { finishAnalysis, holdCapacity, projectTicks, researchPartsDone, researchStillNeeded } from './research';
 import type { ResearchState } from './research';
 import { acceptsSale } from './sales';
@@ -326,13 +327,15 @@ export function previewTarget(world: World, tile: Tile, direction: Direction, el
 
 /** Whether a machine fed through an input port takes one more unit of `item`. */
 export function canReceive(
-  world: Pick<World, 'machines' | 'stocks' | 'progress' | 'sales' | 'design' | 'research'>,
+  world: Pick<World, 'machines' | 'stocks' | 'progress' | 'sales' | 'design' | 'research' | 'contracts'>,
   id: number,
   item: ItemType,
 ): boolean {
   const machine = world.machines.find(candidate => candidate.id === id);
   if (!machine) return false;
   if (machine.type === 'headquarters') return stillNeeded(world.progress, item) > 0;
+  // A shipping dock assigned to a contract or the mission takes only what is still due.
+  if (machine.type === 'shipping' && machine.contract !== undefined) return contractTakes(world.progress, world.contracts, machine.contract, item);
   // A routed shipping dock gathers any unit for its next shipment.
   if (machine.type === 'shipping' && machine.route) return holdCapacity(world.progress, world.research, machine) - inventoryTotal(world.stocks[id] ?? {}) > 0;
   if (machine.type === 'shipping') {
@@ -428,6 +431,7 @@ function stepLayout(world: World, company: boolean): World {
   let progress = world.progress;
   let sales = world.sales;
   let research: ResearchState = world.research;
+  let contracts = world.contracts;
   let staff = world.staff;
   let wear = world.wear;
   let ledger = world.ledger;
@@ -466,7 +470,7 @@ function stepLayout(world: World, company: boolean): World {
   const record = (change: Partial<Ledger>) => { ledger = { ...ledger, ...change }; };
   const accepts = (target: BeltTarget | null, item: ItemType, entry = 0) =>
     target?.kind === 'belt' ? beltHasRoom(belts[target.id], entry)
-      : target?.kind === 'stock' && canReceive({ machines: world.machines, stocks, progress, sales, design: world.design, research }, target.id, item);
+      : target?.kind === 'stock' && canReceive({ machines: world.machines, stocks, progress, sales, design: world.design, research, contracts }, target.id, item);
   const deliver = (target: BeltTarget, unit: { id: number; item: ItemType }, entry = 0) => {
     if (target.kind === 'belt') {
       enterBelt(target.id, { ...unit, position: entry });
@@ -484,6 +488,10 @@ function stepLayout(world: World, company: boolean): World {
         delivered: { ...research.delivered, [active]: addItems(research.delivered[active] ?? {}, unit.item, 1) },
       };
       record({ delivered: addItems(ledger.delivered, unit.item, 1) });
+    } else if (machines.get(target.id)?.type === 'shipping' && machines.get(target.id)?.contract !== undefined) {
+      const result = deliverToContract(progress, contracts, machines.get(target.id)!.contract!, unit.item, world.tick + 1);
+      contracts = result.state;
+      capitalCents += result.earnedCents;
     } else if (machines.get(target.id)?.type === 'shipping' && machines.get(target.id)?.route) {
       setStock(target.id, stock => addItems(stock, unit.item, 1));
     } else if (machines.get(target.id)?.type === 'shipping' && progress.career && !acceptsSale(sales, unit.item) && world.region) {
@@ -731,6 +739,8 @@ function stepLayout(world: World, company: boolean): World {
 
   // Company calendars run once per tick, with the home workshop.
   if (company) {
+    // The contracts board is renewed every month.
+    contracts = refreshContracts({ ...world, progress, research }, contracts, tick);
     // Research: the running analysis advances while a laboratory stands, then the next project whose
     // parts have all arrived starts its analysis.
     if (research.analysing && world.machines.some(machine => machine.type === 'lab')) {
@@ -831,7 +841,7 @@ function stepLayout(world: World, company: boolean): World {
   }
 
   return {
-    ...world, tick, capitalCents, belts, stocks, routers, production, progress, sales, deliveries, research, staff, ledger, nextItemId,
+    ...world, tick, capitalCents, belts, stocks, routers, production, progress, sales, deliveries, research, staff, ledger, nextItemId, contracts,
     ...(finished ? { finished } : {}),
     energy: advanceEnergy(world),
     wear, utilities, transfers,

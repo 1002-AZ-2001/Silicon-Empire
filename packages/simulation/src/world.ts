@@ -1,6 +1,6 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  BUYBACK_PERCENT, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  BUYBACK_PERCENT, CONTRACTS, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ProjectId,
@@ -20,6 +20,8 @@ import type { Floors } from './rooms';
 import { regionOpen, validSubsidiarySettings } from './abroad';
 import { HOME_ONLY_MACHINES, SITE_LAYOUT_KEYS, allMachines, createSite, layoutAt, regionalMaterialPercent, siteOf, siteView, withSite } from './sites';
 import { NO_TRANSFERS, validRoute } from './transfers';
+import { NO_CONTRACTS, abandonPenalty, currentMission, refreshContracts } from './contracts';
+import type { Contract, ContractAssignment, ContractState } from './contracts';
 import type { Place, Route, TransferState } from './transfers';
 import type { Site } from './sites';
 import type { Subsidiary } from './abroad';
@@ -96,6 +98,8 @@ export interface Machine extends Placement {
   readonly restockLots?: number;
   /** Receiving docks: item reserved to each output port, in port order; null leaves a port free. */
   readonly outputFilters?: readonly (ItemType | null)[];
+  /** Shipping docks of the home workshop: the contract or the mission they fill (v0.31.0). */
+  readonly contract?: ContractAssignment;
   /** Shipping docks: sends what it gathers to a receiving dock of another site. */
   readonly route?: Route;
 }
@@ -198,6 +202,8 @@ export interface World {
   readonly sites: readonly Site[];
   /** Goods on their way between the company's sites. */
   readonly transfers: TransferState;
+  /** Contracts board, accepted orders and missions (v0.31.0). */
+  readonly contracts: ContractState;
   /** Set only on the view of a site (`siteView`): the region whose layout this world shows. */
   readonly region?: RegionId;
 }
@@ -247,6 +253,9 @@ export type Command =
   /** Takes units out of a machine's input buffer: to a dock or storage of the site with room, or sold back. */
   | { readonly kind: 'take-out'; readonly id: number; readonly item: ItemType; readonly count: number; readonly mode: 'recover' | 'sell' }
   | { readonly kind: 'choose-alternate'; readonly machine: ComponentMachine }
+  | { readonly kind: 'accept-contract'; readonly offer: number }
+  | { readonly kind: 'abandon-contract'; readonly contract: number }
+  | { readonly kind: 'assign-contract'; readonly id: number; readonly contract: ContractAssignment | null }
   | { readonly kind: 'rotate'; readonly id: number }
   | { readonly kind: 'demolish'; readonly id: number }
   | { readonly kind: 'demolish-many'; readonly ids: readonly number[] }
@@ -281,7 +290,7 @@ export type CommandError = BuildError | OrderError | ModelError | SaleError | De
   'missing-machine' | 'not-a-splitter' | 'milestone-unavailable' | 'deliveries-pending' |
   'research-unavailable' | 'not-upgradable' | 'missing-candidate' | 'missing-employee' | 'staff-full' | 'not-staffed' |
   'parcel-unavailable' | 'not-career' | 'specialty-chosen' | 'loan-unavailable' | 'tech-unavailable' | 'bankrupt' | 'era-unavailable' | 'region-unavailable' | 'subsidiary-invalid' |
-  'not-worn' | 'campaign-running' | 'not-clockable' | 'invalid-clock' | 'recipe-locked' | 'not-offered' | 'nothing-to-take' | 'no-room' | 'not-refundable' | 'invalid-rules';
+  'not-worn' | 'campaign-running' | 'not-clockable' | 'invalid-clock' | 'recipe-locked' | 'not-offered' | 'nothing-to-take' | 'no-room' | 'not-refundable' | 'invalid-rules' | 'contract-unavailable';
 
 export type CommandResult =
   | { readonly ok: true; readonly world: World; readonly machine: Machine | null }
@@ -324,7 +333,7 @@ export function createWorld(
 ): World {
   // The plot budget pays for the chosen plot: the old workshop plot leaves the usual capital.
   const land = plot ? plotBudget(mode === 'career') - PLOTS[plot].priceCents : 0;
-  return {
+  const world: World = {
     ...(plot ? { plot } : {}),
     columns: WORKSHOP.columns,
     rows: WORKSHOP.rows,
@@ -353,7 +362,10 @@ export function createWorld(
     ledger: EMPTY_LEDGER,
     sites: [],
     transfers: NO_TRANSFERS,
+    contracts: NO_CONTRACTS,
   };
+  // The first contracts board is on offer from the start.
+  return { ...world, contracts: refreshContracts(world, NO_CONTRACTS, 0) };
 }
 
 /** Buildings available now: unlocked by milestones or by research. */
@@ -1024,7 +1036,12 @@ export function applyCommand(world: World, command: Command): CommandResult {
     if (error) return { ok: false, reason: error };
     const update = (machines: readonly Machine[]) => machines.map(machine => {
       if (machine.id !== command.id) return machine;
-      if (command.route) return { ...machine, route: command.route };
+      if (command.route) {
+        // A routed dock no longer fills a contract.
+        const routed: Machine = { ...machine, route: command.route };
+        delete (routed as { contract?: ContractAssignment }).contract;
+        return routed;
+      }
       const rest: Machine = { ...machine };
       delete (rest as { route?: Route }).route;
       return rest;
@@ -1149,6 +1166,35 @@ export function applyCommand(world: World, command: Command): CommandResult {
       return command.machine !== null && person.machineId === command.machine ? { ...person, machineId: null } : person;
     });
     return { ok: true, machine: null, world: { ...world, staff: { ...staff, employees } } };
+  }
+
+  if (command.kind === 'accept-contract') {
+    const { contracts } = world;
+    const offer = contracts.offers.find(candidate => candidate.id === command.offer);
+    if (!offer || contracts.active.length >= CONTRACTS.maxActive) return { ok: false, reason: 'contract-unavailable' };
+    const contract: Contract = {
+      id: offer.id, item: offer.item, units: offer.units, delivered: 0, rewardCents: offer.rewardCents,
+      dueTick: world.tick + offer.months * CONTRACTS.refreshTicks,
+    };
+    return {
+      ok: true, machine: null,
+      world: { ...world, contracts: { ...contracts, offers: contracts.offers.filter(candidate => candidate !== offer), active: [...contracts.active, contract] } },
+    };
+  }
+
+  if (command.kind === 'abandon-contract') {
+    const { contracts } = world;
+    const contract = contracts.active.find(candidate => candidate.id === command.contract);
+    if (!contract) return { ok: false, reason: 'contract-unavailable' };
+    const penalty = abandonPenalty(contract);
+    if (world.capitalCents < penalty) return { ok: false, reason: 'insufficient-funds' };
+    return {
+      ok: true, machine: null,
+      world: {
+        ...world, capitalCents: world.capitalCents - penalty,
+        contracts: { ...contracts, active: contracts.active.filter(candidate => candidate !== contract), penaltyCents: contracts.penaltyCents + penalty },
+      },
+    };
   }
 
   if (command.kind === 'choose-alternate') {
@@ -1415,6 +1461,18 @@ export function applyCommand(world: World, command: Command): CommandResult {
     return { ok: true, machine: configured, world: replaceMachine(world, configured) };
   }
 
+  if (command.kind === 'assign-contract') {
+    // Contracts are filled from the home workshop, by a shipping dock without a route.
+    if (machine.type !== 'shipping' || world.region || machine.route) return { ok: false, reason: 'not-a-dock' };
+    if (command.contract !== null && command.contract !== 'mission' && !world.contracts.active.some(contract => contract.id === command.contract)) {
+      return { ok: false, reason: 'contract-unavailable' };
+    }
+    if (command.contract === 'mission' && !currentMission(world.progress, world.contracts)) return { ok: false, reason: 'contract-unavailable' };
+    const configured: Machine = command.contract === null ? { ...machine } : { ...machine, contract: command.contract };
+    if (command.contract === null) delete (configured as { contract?: ContractAssignment }).contract;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
+  }
+
   if (command.kind === 'take-out') {
     const stock = world.stocks[machine.id] ?? {};
     const { item, count } = command;
@@ -1587,7 +1645,7 @@ export function sameContents(a: World, b: World): boolean {
     return other && site.region === other.region && SITE_LAYOUT_KEYS.every(key => site[key] === other[key]);
   });
   return sameSites && SITE_LAYOUT_KEYS.every(key => a[key] === b[key]) &&
-    a.progress === b.progress && a.research === b.research && a.transfers === b.transfers &&
+    a.progress === b.progress && a.research === b.research && a.transfers === b.transfers && a.contracts === b.contracts &&
     a.ledger === b.ledger && a.sales === b.sales && a.design === b.design && a.deliveries === b.deliveries &&
     a.staff.employees === b.staff.employees && a.staff.paidCents === b.staff.paidCents &&
     a.wear === b.wear && a.utilities === b.utilities && a.company === b.company &&
