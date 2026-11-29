@@ -932,6 +932,17 @@ export const ja: Messages = {
     hint: 'その他すべて：どの出口にも指定されていない品目。あふれ：他の出口が受け取れないときだけ。',
   },
   replace: { note: (count: number) => `コンベア${count}本を置き換えます（半額返金、上の品目は失われます）。` },
+  dock: {
+    upgrade: (level: number) => level === 4 ? '右端に出口を追加し、元の8倍の容量になります。' : '左端に出口を追加し、元の16倍の容量になります。',
+    lots: '在庫として保つロット数',
+    lotsOption: (lots: number, units: number) => `${lots} ロット（${units} 個）`,
+    items: (count: number, max: number) => `補充対象：${count} / ${max}`,
+    outputs: '専用出口',
+    output: (port: number) => `出口 ${port}`,
+    free: 'その他すべて',
+    outputsHint: '専用出口はその部品だけを送り、他の出口はそれ以外をすべて送ります。',
+    priority: (percent: number) => `エコノミー配送が ${percent} % 速くなります（優先荷下ろし）。`,
+  },
   chips: {
     title: 'PCに自社製チップ',
     intro: '組立台でつくるすべての製品で、購入したプロセッサ、グラフィックカード、メモリを自社製チップに置き換えます。置き換える部品が組立台に残っていてはいけません。',
@@ -1051,6 +1062,7 @@ export const ja: Messages = {
     dockEffect: (units: number) => `入荷ドック：${units} 個`,
     rejectionEffect: (every: number) => `業務用PCの不良：${every} 台に 1 台`,
     mk3Effect: 'Mk2に改良したすべての機械をMk3に改良可能',
+    dockHubEffect: '受入ドック Mk4・Mk5',
     projects: {
       'assembly-mk2': '高速組立',
       'testing-mk2': '自動テスト',
@@ -1061,6 +1073,7 @@ export const ja: Messages = {
       'advanced-automation': '高度自動化',
       prototype: '試作品',
       'smart-routing': 'スマート仕分け',
+      'dock-hub': '物流ハブ',
     },
   },
   updates: {

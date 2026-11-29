@@ -52,7 +52,8 @@ export const POWER = {
   billPeriodTicks: TIME.ticksPerSecond * 300,
 } as const;
 
-export const UPGRADE_LEVELS = [2, 3] as const;
+/** Mk2 and Mk3 for most buildings; the receiving dock goes on to Mk4 and Mk5 (v0.30.0). */
+export const UPGRADE_LEVELS = [2, 3, 4, 5] as const;
 export type UpgradeLevel = (typeof UPGRADE_LEVELS)[number];
 export type MachineLevel = 1 | UpgradeLevel;
 
@@ -61,10 +62,13 @@ export const LEVELS: Readonly<Record<MachineLevel, { readonly speed: number; rea
   1: { speed: 1, powerPercent: 100, wearPerBatch: 2 },
   2: { speed: 2, powerPercent: 150, wearPerBatch: 2 },
   3: { speed: 3, powerPercent: 200, wearPerBatch: 1 },
+  // Only the receiving dock reaches Mk4 and Mk5; it has no batches.
+  4: { speed: 4, powerPercent: 250, wearPerBatch: 1 },
+  5: { speed: 5, powerPercent: 300, wearPerBatch: 1 },
 };
 
 /** Upgrade price to Mk2 and to Mk3 for each production machine and for the docks. */
-export const UPGRADE_COSTS: Readonly<Partial<Record<MachineType, Readonly<Record<UpgradeLevel, number>>>>> = {
+export const UPGRADE_COSTS: Readonly<Partial<Record<MachineType, Readonly<Partial<Record<UpgradeLevel, number>>>>>> = {
   assembler: { 2: 300_000, 3: 600_000 },
   tester: { 2: 350_000, 3: 700_000 },
   packager: { 2: 400_000, 3: 800_000 },
@@ -80,7 +84,7 @@ export const UPGRADE_COSTS: Readonly<Partial<Record<MachineType, Readonly<Record
   kiln: { 2: 400_000, 3: 800_000 },
   'ferrite-furnace': { 2: 450_000, 3: 900_000 },
   // Docks, storage, routers and the lab: half their price for Mk2, their price for Mk3.
-  receiving: { 2: 210_000, 3: 420_000 },
+  receiving: { 2: 210_000, 3: 420_000, 4: 840_000, 5: 1_680_000 },
   shipping: { 2: 80_000, 3: 160_000 },
   storage: { 2: 30_000, 3: 60_000 },
   warehouse: { 2: 125_000, 3: 250_000 },
@@ -93,7 +97,22 @@ export const UPGRADE_COSTS: Readonly<Partial<Record<MachineType, Readonly<Record
 
 /** Receiving and shipping docks: an upgrade adds a port (see MACHINES) and multiplies what they hold. */
 export const DOCK_TYPES = ['receiving', 'shipping'] as const;
-export const DOCK_CAPACITY_FACTOR: Readonly<Record<MachineLevel, number>> = { 1: 1, 2: 2, 3: 4 };
+export const DOCK_CAPACITY_FACTOR: Readonly<Record<MachineLevel, number>> = { 1: 1, 2: 2, 3: 4, 4: 8, 5: 16 };
+
+/**
+ * Receiving dock upgrades (v0.30.0): components its storekeeper can restock, and the share of the slow
+ * suppliers' delivery time saved by priority unloading, in percent.
+ */
+/** Lots of each item a storekeeper can keep in stock. */
+export const RESTOCK_MAX_LOTS = 5;
+
+export const RECEIVING_LEVELS: Readonly<Record<MachineLevel, { readonly restockItems: number; readonly leadSavedPercent: number }>> = {
+  1: { restockItems: 4, leadSavedPercent: 0 },
+  2: { restockItems: 5, leadSavedPercent: 25 },
+  3: { restockItems: 6, leadSavedPercent: 50 },
+  4: { restockItems: 7, leadSavedPercent: 50 },
+  5: { restockItems: 8, leadSavedPercent: 50 },
+};
 
 export function isDock(type: MachineType): type is (typeof DOCK_TYPES)[number] {
   return (DOCK_TYPES as readonly MachineType[]).includes(type);
@@ -118,6 +137,8 @@ export const UTILITY_LEVELS: Readonly<Record<MachineLevel, {
   1: { filters: 1, analysisPercent: 100, rewardPercent: 0, wholesalePercent: 0 },
   2: { filters: 2, analysisPercent: 150, rewardPercent: 10, wholesalePercent: 2 },
   3: { filters: 3, analysisPercent: 200, rewardPercent: 20, wholesalePercent: 4 },
+  4: { filters: 3, analysisPercent: 200, rewardPercent: 20, wholesalePercent: 4 },
+  5: { filters: 3, analysisPercent: 200, rewardPercent: 20, wholesalePercent: 4 },
 };
 
 export const WEAR = {

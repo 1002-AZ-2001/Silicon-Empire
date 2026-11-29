@@ -257,18 +257,18 @@ export const PRODUCTION = {
    * Buffers by machine level (v0.29.0): each input holds this many batches of its ingredient, and each
    * output (the reject port too) this many finished units.
    */
-  buffer: { 1: 4, 2: 6, 3: 8 },
-} as const satisfies { buffer: Record<1 | 2 | 3, number> };
+  buffer: { 1: 4, 2: 6, 3: 8, 4: 8, 5: 8 },
+} as const satisfies { buffer: Record<1 | 2 | 3 | 4 | 5, number> };
 
 /** Share of the catalogue price paid back for bought units taken out of a machine and sold back (v0.29.0). */
 export const BUYBACK_PERCENT = 80;
 
 /** Batches of each ingredient an input buffer holds at a machine level. */
-export function inputBatches(level: 1 | 2 | 3 = 1): number {
+export function inputBatches(level: 1 | 2 | 3 | 4 | 5 = 1): number {
   return PRODUCTION.buffer[level];
 }
 
 /** Finished units each output buffer holds at a machine level. */
-export function outputCapacity(level: 1 | 2 | 3 = 1): number {
+export function outputCapacity(level: 1 | 2 | 3 | 4 | 5 = 1): number {
   return PRODUCTION.buffer[level];
 }

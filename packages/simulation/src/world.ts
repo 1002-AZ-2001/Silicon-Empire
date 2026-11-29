@@ -1,6 +1,6 @@
 import {
-  CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, ROLE_EFFECTS, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  BUYBACK_PERCENT, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
+  BUYBACK_PERCENT, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ProjectId,
@@ -90,8 +90,12 @@ export interface Machine extends Placement {
   readonly alternate?: true;
   /** Production machines upgraded after research or licences run their batches faster. Absent means Mk1. */
   readonly level?: UpgradeLevel;
-  /** Receiving docks: items its storekeeper keeps in stock, at most four. */
+  /** Receiving docks: items its storekeeper keeps in stock, four to eight with the dock's level. */
   readonly restock?: readonly ItemType[];
+  /** Receiving docks: lots of each restocked item kept in stock (absent: one), at most `RESTOCK_MAX_LOTS`. */
+  readonly restockLots?: number;
+  /** Receiving docks: item reserved to each output port, in port order; null leaves a port free. */
+  readonly outputFilters?: readonly (ItemType | null)[];
   /** Shipping docks: sends what it gathers to a receiving dock of another site. */
   readonly route?: Route;
 }
@@ -212,7 +216,8 @@ export type Command =
   | { readonly kind: 'lay-cable'; readonly tiles: readonly Tile[] }
   | { readonly kind: 'remove-cable'; readonly tiles: readonly Tile[] }
   | { readonly kind: 'repair'; readonly id: number }
-  | { readonly kind: 'set-restock'; readonly id: number; readonly items: readonly ItemType[] }
+  | { readonly kind: 'set-restock'; readonly id: number; readonly items: readonly ItemType[]; readonly lots?: number }
+  | { readonly kind: 'set-output-filter'; readonly id: number; readonly port: number; readonly item: ItemType | null }
   | { readonly kind: 'brand'; readonly company: Company }
   | { readonly kind: 'choose-specialty'; readonly specialty: Specialty }
   | { readonly kind: 'take-loan'; readonly offer: LoanId }
@@ -254,7 +259,7 @@ export type Command =
 
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
-  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'configure', 'set-priority', 'set-rules',
+  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'set-output-filter', 'configure', 'set-priority', 'set-rules',
   'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'take-out', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
@@ -606,8 +611,8 @@ export function floorCost(world: World, tiles: readonly Tile[], floor: FloorType
 
 /** Level a machine reaches with its next upgrade, if any. */
 export function nextLevel(machine: Machine): UpgradeLevel | null {
-  if (!UPGRADE_COSTS[machine.type]) return null;
-  return machine.level === undefined ? 2 : machine.level === 2 ? 3 : null;
+  const next = (machine.level ?? 1) + 1;
+  return UPGRADE_COSTS[machine.type]?.[next as UpgradeLevel] === undefined ? null : next as UpgradeLevel;
 }
 
 export function repairCost(machine: Machine): number {
@@ -693,13 +698,17 @@ export function scarceItems(world: Pick<World, 'progress' | 'tick'>): ItemType[]
 }
 
 /** Delivery time of a supplier; a strike makes the slow suppliers twice as slow. */
-export function leadTicksOf(world: Pick<World, 'progress' | 'tick'> & Partial<Pick<World, 'plot' | 'region'>>, supplier: SupplierId): number {
+export function leadTicksOf(
+  world: Pick<World, 'progress' | 'tick'> & Partial<Pick<World, 'plot' | 'region'>>, supplier: SupplierId, dock?: Pick<Machine, 'level'>,
+): number {
   const career = world.progress.career;
   const strike = career && activeEvents(career.competition, world.tick).some(event => event.kind === 'strike');
   // A plot by the highway gets slow deliveries sooner.
   const highway = !('region' in world && world.region) && PLOTS[('plot' in world ? world.plot : undefined) ?? 'workshop'].traits.includes('highway');
   const lead = SUPPLIERS[supplier].leadTicks * (strike ? MARKETING.events.strike.leadFactor : 1);
-  return highway ? Math.ceil(lead * PLOT_EFFECTS.highwayLeadPercent / 100) : lead;
+  const road = highway ? Math.ceil(lead * PLOT_EFFECTS.highwayLeadPercent / 100) : lead;
+  // An upgraded receiving dock unloads slow deliveries first.
+  return Math.ceil(road * (100 - RECEIVING_LEVELS[dock?.level ?? 1].leadSavedPercent) / 100);
 }
 
 /** Units a receiving dock can still accept: capacity minus its stock and the lots it awaits. */
@@ -763,6 +772,11 @@ export function validSmartRules(rules: readonly SmartRule[]): boolean {
       return true;
     });
   });
+}
+
+/** Output ports a building has at its level, in the order of its definition. */
+export function dockOutputs(machine: Pick<Machine, 'type' | 'level'>): number {
+  return MACHINES[machine.type].ports.filter(port => port.kind === 'output' && (port.level ?? 1) <= (machine.level ?? 1)).length;
 }
 
 /** Buildings that take back units removed from a machine, first one with room in id order. */
@@ -1426,15 +1440,28 @@ export function applyCommand(world: World, command: Command): CommandResult {
   if (command.kind === 'set-restock') {
     if (machine.type !== 'receiving') return { ok: false, reason: 'not-a-dock' };
     const orderable = orderableItems(world.progress);
-    if (command.items.length > ROLE_EFFECTS.maxRestockItems || new Set(command.items).size !== command.items.length ||
-      command.items.some(item => !orderable.has(item))) return { ok: false, reason: 'invalid-order' };
-    const configured: Machine = { ...machine, restock: [...command.items] };
+    const lots = command.lots ?? machine.restockLots ?? 1;
+    if (command.items.length > RECEIVING_LEVELS[machine.level ?? 1].restockItems || new Set(command.items).size !== command.items.length ||
+      command.items.some(item => !orderable.has(item)) || !Number.isInteger(lots) || lots < 1 || lots > RESTOCK_MAX_LOTS) {
+      return { ok: false, reason: 'invalid-order' };
+    }
+    const configured: Machine = { ...machine, restock: [...command.items], restockLots: lots };
     if (command.items.length === 0) delete (configured as { restock?: readonly ItemType[] }).restock;
-    return {
-      ok: true, machine: configured,
-      world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? configured : candidate) },
-    };
+    if (command.items.length === 0 || lots === 1) delete (configured as { restockLots?: number }).restockLots;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
   }
+
+  if (command.kind === 'set-output-filter') {
+    if (machine.type !== 'receiving') return { ok: false, reason: 'not-a-dock' };
+    const outputs = dockOutputs(machine);
+    if (!Number.isInteger(command.port) || command.port < 0 || command.port >= outputs ||
+      (command.item !== null && !ITEM_TYPES.includes(command.item))) return { ok: false, reason: 'invalid-order' };
+    const filters = Array.from({ length: outputs }, (_, port) => port === command.port ? command.item : machine.outputFilters?.[port] ?? null);
+    const configured: Machine = { ...machine, outputFilters: filters };
+    if (filters.every(filter => filter === null)) delete (configured as { outputFilters?: Machine['outputFilters'] }).outputFilters;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
+  }
+
 
   if (command.kind === 'configure') {
     if (machine.type !== 'splitter') return { ok: false, reason: 'not-a-splitter' };
@@ -1479,7 +1506,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
     let purchased = world.ledger.purchased;
     const deliveries = [...world.deliveries];
     for (const { item, supplier, lots } of lines) {
-      const lead = leadTicksOf(world, supplier);
+      const lead = leadTicksOf(world, supplier, machine);
       if (lead === 0) {
         stock = addItems(stock, item, PURCHASE.lotSize * lots);
         purchased = addItems(purchased, item, PURCHASE.lotSize * lots);

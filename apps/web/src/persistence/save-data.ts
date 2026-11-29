@@ -1,5 +1,5 @@
 import {
-  CLOCK, COMPONENT_MACHINES, PROTOTYPE, SMART_ITEMS_PER_OUTPUT, SMART_MODES, maxClock, BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
+  CLOCK, COMPONENT_MACHINES, PROTOTYPE, RESTOCK_MAX_LOTS, SMART_ITEMS_PER_OUTPUT, SMART_MODES, maxClock, BRAND_COLORS, BRAND_EMBLEMS, CAMPAIGN_SIZES, ORES, PLOT_IDS, PURITIES, COMPETITION, EVENT_KINDS, MARKETING, CONVEYOR, ERA_IDS, HOUSE_CHIPS, MARKET_DEMAND, MARKET_IDS, RIVALS, RIVAL_IDS, REGION_IDS, START_YEARS, SUBSIDIARY_DESTINATIONS, SUBSIDIARY_PRODUCTS, TRANSPORT_MODES, ITEM_TYPES, LAND, LOAN_IDS, MACHINE_TYPES, POWER, ROLES, ROLE_EFFECTS, WEAR, SPECIALTIES, TECH_IDS, MILESTONE_IDS, PRODUCT_MODELS, RESEARCH_IDS, STAFF, STANDARD_MODELS, SUPPLIER_IDS, WORKSHOP,
   publishedDesignSchema,
 } from '@silicon-empire/game-data';
 import {
@@ -9,7 +9,7 @@ import { z } from 'zod';
 import type { World } from '@silicon-empire/simulation';
 import type { ComponentMachine } from '@silicon-empire/game-data';
 
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 const OLD_MAP = 64;
 export const MAX_WORKSHOP_NAME = 40;
 
@@ -1074,7 +1074,7 @@ const machinesV29 = z.array(worldV28.machines.element.extend({
 
 /** Version 29 (v0.29.0): smart splitter rules and units sold back from machines. */
 const saveV29 = z.strictObject({
-  version: z.literal(SAVE_VERSION),
+  version: z.literal(29),
   ...header,
   world: z.strictObject({
     ...worldV28,
@@ -1087,10 +1087,34 @@ const saveV29 = z.strictObject({
 /** Nothing was sold back and no smart splitter existed before v0.29.0. */
 function migrateV28(value: unknown): z.input<typeof saveV29> | null {
   const v28 = saveV28.safeParse(value);
-  return v28.success ? { ...v28.data, version: SAVE_VERSION } : null;
+  return v28.success ? { ...v28.data, version: 29 } : null;
 }
 
-const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26, migrateV27, migrateV28];
+const worldV29 = saveV29.shape.world.shape;
+const machinesV30 = z.array(worldV29.machines.element.extend({
+  level: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(),
+  restockLots: z.int().min(2).max(RESTOCK_MAX_LOTS).optional(),
+  outputFilters: z.array(z.enum(ITEM_TYPES).nullable()).max(5).optional(),
+})).max(WORKSHOP.columns * WORKSHOP.rows);
+
+/** Version 30 (v0.30.0): receiving docks Mk4 and Mk5, restocked lots and reserved outputs. */
+const saveV30 = z.strictObject({
+  version: z.literal(SAVE_VERSION),
+  ...header,
+  world: z.strictObject({
+    ...worldV29,
+    machines: machinesV30,
+    sites: z.array(worldV29.sites.element.extend({ machines: machinesV30 })).max(REGION_IDS.length),
+  }),
+});
+
+/** Docks keep one lot of each restocked item and no reserved output, as before v0.30.0. */
+function migrateV29(value: unknown): z.input<typeof saveV30> | null {
+  const v29 = saveV29.safeParse(value);
+  return v29.success ? { ...v29.data, version: SAVE_VERSION } : null;
+}
+
+const migrations = [migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8, migrateV9, migrateV10, migrateV11, migrateV12, migrateV13, migrateV14, migrateV15, migrateV16, migrateV17, migrateV18, migrateV19, migrateV20, migrateV21, migrateV22, migrateV23, migrateV24, migrateV25, migrateV26, migrateV27, migrateV28, migrateV29];
 
 function versionOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
@@ -1103,7 +1127,7 @@ export function decodeSave(value: unknown): SaveRecord | null {
   if (typeof version === 'number' && Number.isInteger(version) && version >= 1) {
     for (const migrate of migrations.slice(version - 1)) current = migrate(current);
   }
-  const decoded = saveV29.safeParse(current);
+  const decoded = saveV30.safeParse(current);
   if (!decoded.success) return null;
 
   const { data } = decoded;

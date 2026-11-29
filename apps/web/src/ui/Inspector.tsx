@@ -1,10 +1,10 @@
 import {
-  CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, STORAGE_UNITS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, ROLE_EFFECTS, inputBatches, outputCapacity, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
-  SMART_ITEMS_PER_OUTPUT, SMART_MODES, isSplitter, UTILITY_UPGRADES, isBelt, isConveyor, isLineType, ALTERNATE_RECIPES, CLOCK, CLOCK_PRESETS, isClockable, maxClock, perMinute,
+  CONVEYOR, ITEMS, ITEM_TYPES, LAND, REGIONS, STORAGE_UNITS, TRANSPORT_MODES, MACHINES, POWER_SOURCES, inputBatches, outputCapacity, UPGRADE_COSTS, WEAR, PRODUCT_MODELS, PURCHASE, ROOMS, SUPPLIER_IDS, isFurniture,
+  RECEIVING_LEVELS, RESTOCK_MAX_LOTS, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isSplitter, UTILITY_UPGRADES, isBelt, isConveyor, isLineType, ALTERNATE_RECIPES, CLOCK, CLOCK_PRESETS, isClockable, maxClock, perMinute,
   isComponentMachine,
 } from '@silicon-empire/game-data';
 import {
-  MERGER_INPUTS, ROUTER_SIDES, alternateUnlocked, buybackValue, conveyorsReplacedBy, batchTicks, filterSlots, checkRoute, layoutAt, machineRecipe, rampedLineCost, lineRamps, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
+  MERGER_INPUTS, ROUTER_SIDES, alternateUnlocked, buybackValue, conveyorsReplacedBy, dockOutputs, batchTicks, filterSlots, checkRoute, layoutAt, machineRecipe, rampedLineCost, lineRamps, placeOf, transferDays, monthlyPowerBill, nextLevel, powerOf, powerUse, productionTicks, repairCost, wearOf, beltStatus, beltTarget, checkBuild, checkFloor, checkLine, checkParcel, checkOrder, checkProductModel, footprintOf,
   floorCost, inventoryTotal, lineCost, modelUnlocked, operatorOf, orderCost, orderableItems, portConnections, portsOf,
   parcelPrice, productionStatus, rejectionFor, upgradeCost, roomOfMachine, routerLinks,
   buildCost, holdCapacity, solarPercent, regionalMaterialPercent, scarceItems, upgradeUnlocked,
@@ -268,7 +268,8 @@ function UpgradeButton({ world, machine, controls }: { world: World; machine: Ma
       <button type="button" className="button button-primary" disabled={world.capitalCents < cost} onClick={() => controls.upgrade(machine.id)}>
         {t.production.upgradeTo(level, money(cost))}
       </button>
-      <p className="order-hint">{UTILITY_UPGRADES.includes(machine.type) ? t.production.utilityUpgradeHint(machine.type, level)
+      <p className="order-hint">{machine.type === 'receiving' && level >= 4 ? t.dock.upgrade(level)
+        : UTILITY_UPGRADES.includes(machine.type) ? t.production.utilityUpgradeHint(machine.type, level)
         : level === 2 ? t.production.upgradeHint : t.production.upgradeHint3}</p>
     </div>
   );
@@ -642,13 +643,44 @@ function RouteForm({ controls, company, world, dock }: { controls: WorkshopContr
 }
 
 /** Storekeeper of a dock and the items they keep in stock. */
+/** Reserves each output of a receiving dock to one component, or leaves it for everything else. */
+function OutputFilterForm({ controls, dock }: { controls: WorkshopControls; dock: Machine }) {
+  const { t } = useI18n();
+  const outputs = dockOutputs(dock);
+  const saved = RECEIVING_LEVELS[dock.level ?? 1].leadSavedPercent;
+  if (outputs < 2 && saved === 0) return null;
+  const filters = dock.outputFilters ?? [];
+  return (
+    <form className="order-form" onSubmit={event => event.preventDefault()}>
+      {saved > 0 && <p className="placement-status">{t.dock.priority(saved)}</p>}
+      {outputs > 1 && (
+        <>
+          <h4>{t.dock.outputs}</h4>
+          {Array.from({ length: outputs }, (_, port) => (
+            <label key={port}>
+              <span>{t.dock.output(port + 1)}</span>
+              <select value={filters[port] ?? ''} onChange={event => controls.setOutputFilter(dock.id, port, (event.target.value || null) as ItemType | null)}>
+                <option value="">{t.dock.free}</option>
+                {ITEM_TYPES.filter(item => item === filters[port] || !filters.includes(item)).map(item => <option key={item} value={item}>{t.items[item]}</option>)}
+              </select>
+            </label>
+          ))}
+          <p className="order-hint">{t.dock.outputsHint}</p>
+        </>
+      )}
+    </form>
+  );
+}
+
 function RestockForm({ controls, world, dock }: { controls: WorkshopControls; world: World; dock: Machine }) {
   const { t } = useI18n();
   const keeper = operatorOf(world.staff, dock.id);
   const storekeepers = world.staff.employees.filter(employee => employee.role === 'storekeeper');
   const chosen = dock.restock ?? [];
   const orderable = orderableItems(world.progress);
-  const toggle = (item: ItemType) => controls.setRestock(dock.id, chosen.includes(item) ? chosen.filter(other => other !== item) : [...chosen, item]);
+  const lots = dock.restockLots ?? 1;
+  const max = RECEIVING_LEVELS[dock.level ?? 1].restockItems;
+  const toggle = (item: ItemType) => controls.setRestock(dock.id, chosen.includes(item) ? chosen.filter(other => other !== item) : [...chosen, item], lots);
   return (
     <div className="room-details">
       <h4 className="inspector-subtitle">{t.inspector.restock}</h4>
@@ -667,7 +699,16 @@ function RestockForm({ controls, world, dock }: { controls: WorkshopControls; wo
         </select>
       </label>
       {!keeper && <p className="order-hint">{t.inspector.noStorekeeper}</p>}
-      <p className="order-hint">{t.inspector.restockHint(PURCHASE.lotSize)}</p>
+      <p className="order-hint">{t.inspector.restockHint(PURCHASE.lotSize * lots)}</p>
+      <label className="order-form">
+        <span>{t.dock.lots}</span>
+        <select value={lots} disabled={chosen.length === 0} onChange={event => controls.setRestock(dock.id, chosen, Number(event.target.value))}>
+          {Array.from({ length: RESTOCK_MAX_LOTS }, (_, index) => index + 1).map(option => (
+            <option key={option} value={option}>{t.dock.lotsOption(option, option * PURCHASE.lotSize)}</option>
+          ))}
+        </select>
+      </label>
+      <p className="placement-status">{t.dock.items(chosen.length, max)}</p>
       <ul className="restock-list" aria-label={t.inspector.restock}>
         {ITEM_TYPES.filter(item => orderable.has(item)).map(item => (
           <li key={item}>
@@ -675,7 +716,7 @@ function RestockForm({ controls, world, dock }: { controls: WorkshopControls; wo
               <input
                 type="checkbox"
                 checked={chosen.includes(item)}
-                disabled={!chosen.includes(item) && chosen.length >= ROLE_EFFECTS.maxRestockItems}
+                disabled={!chosen.includes(item) && chosen.length >= max}
                 onChange={() => toggle(item)}
               />
               <img src={ITEM_ART[item]} alt="" /> {t.items[item]}
@@ -828,6 +869,7 @@ export function Inspector({ controls, world, company = world }: { controls: Work
           {selected && UTILITY_UPGRADES.includes(selected.type) && <UpgradeButton world={world} machine={selected} controls={controls} />}
           {selected?.type === 'receiving' && <OrderForm controls={controls} world={world} dock={selected} />}
           {selected?.type === 'receiving' && <RestockForm controls={controls} world={world} dock={selected} />}
+          {selected?.type === 'receiving' && <OutputFilterForm controls={controls} dock={selected} />}
           {selected?.type === 'splitter' && <FilterForm controls={controls} splitter={selected} />}
           {selected?.type === 'smart-splitter' && <SmartRulesForm key={selected.id} controls={controls} splitter={selected} />}
           {selected?.type === 'merger' && <PriorityForm controls={controls} merger={selected} />}

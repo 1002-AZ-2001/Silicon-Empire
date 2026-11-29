@@ -932,6 +932,17 @@ export const de: Messages = {
     hint: 'Alles andere: Teile, die kein Ausgang listet. Überlauf: nur wenn die anderen Ausgänge sie nicht nehmen können.',
   },
   replace: { note: (count: number) => `Ersetzt ${count} Förderband${count > 1 ? 'er' : ''} (zur Hälfte erstattet, Teile darauf gehen verloren).` },
+  dock: {
+    upgrade: (level: number) => level === 4 ? 'Fügt einen Ausgang am rechten Ende hinzu und fasst das 8-Fache.' : 'Fügt einen Ausgang am linken Ende hinzu und fasst das 16-Fache.',
+    lots: 'Vorrätige Lose',
+    lotsOption: (lots: number, units: number) => `${lots} Los${lots > 1 ? 'e' : ''} (${units} Einheiten)`,
+    items: (count: number, max: number) => `Verfolgte Artikel: ${count} / ${max}`,
+    outputs: 'Reservierte Ausgänge',
+    output: (port: number) => `Ausgang ${port}`,
+    free: 'Alles andere',
+    outputsHint: 'Ein reservierter Ausgang schickt nur sein Bauteil; die anderen Ausgänge schicken alles andere.',
+    priority: (percent: number) => `Günstige Lieferungen ${percent} % schneller (bevorzugtes Entladen).`,
+  },
   chips: {
     title: 'Eigene Chips in PCs',
     intro: 'Ersetzen Sie den gekauften Prozessor, die Grafikkarte oder den Speicher in allem, was Ihre Montageplätze bauen, durch eigene Chips. Der Montageplatz darf keine ersetzten Teile enthalten.',
@@ -1051,6 +1062,7 @@ export const de: Messages = {
     dockEffect: (units: number) => `Wareneingang: ${units} Einheiten`,
     rejectionEffect: (every: number) => `Profi-Ausschuss: 1 von ${every}`,
     mk3Effect: 'Mk3-Aufrüstung für alle auf Mk2 aufgerüsteten Maschinen',
+    dockHubEffect: 'Wareneingänge Mk4 und Mk5',
     projects: {
       'assembly-mk2': 'Schnellmontage',
       'testing-mk2': 'Automatisierte Prüfung',
@@ -1061,6 +1073,7 @@ export const de: Messages = {
       'advanced-automation': 'Fortgeschrittene Automatisierung',
       prototype: 'Prototyp',
       'smart-routing': 'Intelligente Verteilung',
+      'dock-hub': 'Logistikdrehkreuz',
     },
   },
   updates: {

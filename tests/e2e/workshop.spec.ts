@@ -259,10 +259,10 @@ test('améliore un quai en Mk2, relie un tunnel et raccorde une ligne à un conv
   await clickTile(page, 30, 32);
   const stats = inspector(page).locator('.machine-stats');
   await expect(stats.first()).toContainText('NiveauMk1');
-  await expect(inspector(page).getByLabel('Stock')).toHaveText('0 / 100');
+  await expect(inspector(page).getByLabel('Stock', { exact: true })).toHaveText('0 / 100');
   await inspector(page).getByRole('button', { name: `Améliorer en Mk2 · ${euros(2_100)}` }).click();
   await expect(capital(page)).toHaveText(euros(25_000 - 4_200 - 2_100));
-  await expect(inspector(page).getByLabel('Stock')).toHaveText('0 / 200');
+  await expect(inspector(page).getByLabel('Stock', { exact: true })).toHaveText('0 / 200');
   await expect(inspector(page).getByText('Sortie', { exact: true })).toHaveCount(2);
 
   await page.getByRole('button', { name: /^Entrée tunnel/ }).click();
@@ -502,6 +502,25 @@ test('pose un répartiteur intelligent à la place d’un convoyeur, règle ses 
   await tools.getByRole('button', { name: /^Revendre/ }).click();
   await expect(capital(page)).not.toHaveText(before);
   await expect(inspector(page).getByRole('heading', { name: 'Retirer de la machine' })).toBeHidden();
+});
+
+test('améliore un quai de réception, réserve une sortie et règle les lots de réassort', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Quai central');
+  await page.getByRole('group', { name: 'Vitesse de simulation' }).getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: /^Réception/ }).click();
+  await clickTile(page, 30, 32);
+  await page.keyboard.press('i');
+  await clickTile(page, 30, 32);
+  await inspector(page).getByRole('button', { name: `Améliorer en Mk2 · ${euros(2_100)}` }).click();
+  await expect(inspector(page)).toContainText('Livraisons économiques 25 % plus rapides');
+  await inspector(page).getByLabel('Sortie 2').selectOption('carton');
+  await expect(inspector(page).getByLabel('Sortie 2')).toHaveValue('carton');
+  await expect(inspector(page).getByLabel('Sortie 1').locator('option', { hasText: 'Carton' })).toHaveCount(0);
+  await inspector(page).getByRole('checkbox', { name: 'Carton' }).check();
+  await inspector(page).getByLabel('Lots gardés en stock').selectOption('3');
+  await expect(inspector(page).getByLabel('Lots gardés en stock')).toHaveValue('3');
+  await expect(inspector(page)).toContainText('Articles suivis : 1 / 5');
 });
 
 test('passe de la ville à l’usine par le fil de navigation ou le terrain', async ({ page }) => {

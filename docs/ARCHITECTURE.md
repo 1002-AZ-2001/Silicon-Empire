@@ -65,6 +65,12 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Quai de réception Mk4 et Mk5 (v0.30.0)
+
+- `UPGRADE_LEVELS` va jusqu’à 5 ; `UPGRADE_COSTS` est partiel par niveau, seul `receiving` a Mk4 et Mk5. `nextLevel` suit les prix définis. `upgradeUnlocked` (niveau 4 et 5) : Mk3 d’abord, puis licences `global` (et `semiconductors` pour Mk5) ou la recherche `dock-hub`. Ports de niveau 4 et 5 dans `MACHINES.receiving`.
+- `RECEIVING_LEVELS` (articles en réassort, part du délai économique gagnée), `RESTOCK_MAX_LOTS`. `leadTicksOf(monde, fournisseur, quai)`. `Machine.restockLots`, `Machine.outputFilters` (un composant ou `null` par sortie, `dockOutputs`) ; commandes `set-restock` (avec `lots`) et `set-output-filter`. Les liaisons portent `filter`/`reserved` par sortie ; l’émission les respecte.
+- Format v30 : niveaux 4 et 5, `restockLots`, `outputFilters`.
+
 ## Tampons, retrait, répartiteur intelligent et remplacement (v0.29.0)
 
 - Données : `PRODUCTION.buffer` par niveau, `inputBatches(level)`, `outputCapacity(level)` ; `inputRoom`/`fitsInputStock` prennent le niveau de la machine. `BUYBACK_PERCENT`. `smart-splitter`, `isSplitter`, `SMART_MODES`, `SMART_ITEMS_PER_OUTPUT` ; recherche `smart-routing`, licence `automation`.

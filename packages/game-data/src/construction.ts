@@ -139,7 +139,7 @@ const port = z.strictObject({
   /** Tile along that side, counted from the west for north and south, from the north for east and west. */
   offset: z.int().nonnegative(),
   /** Port added by an upgrade: present from this level on. */
-  level: z.union([z.literal(2), z.literal(3)]).optional(),
+  level: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(),
 });
 
 /** Display names are translated in the game interface (apps/web/src/i18n). */
@@ -199,6 +199,9 @@ export const MACHINES = z.record(z.enum(MACHINE_TYPES), machineDefinition.readon
       { kind: 'output', side: 0, offset: 1 },
       { kind: 'output', side: 0, offset: 0, level: 2 },
       { kind: 'output', side: 0, offset: 2, level: 3 },
+      // Mk4 and Mk5: one output on each end.
+      { kind: 'output', side: 1, offset: 0, level: 4 },
+      { kind: 'output', side: 3, offset: 0, level: 5 },
     ],
   },
   conveyor: {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.30.0 — Quai de réception Mk4 et Mk5
+
+- **Mk4 et Mk5** pour le quai de réception : Mk4 (8 400 €) ajoute une sortie au bout droit et garde 8 fois la place d’origine (800 unités) ; Mk5 (16 800 €) ajoute une sortie au bout gauche et garde 16 fois la place (1 600 unités). En carrière, Mk4 demande les licences Robotique et Expansion internationale, Mk5 aussi Semi-conducteurs ; en Classique, la recherche « Plateforme logistique » ; en bac à sable, tout est ouvert.
+- **Sorties réservées** : chaque sortie d’un quai peut être réservée à un composant ; les autres sorties envoient tout le reste, sans répartiteur.
+- **Réassort étendu** : le magasinier suit 4 articles en Mk1, puis un de plus par niveau (8 en Mk5), et garde de 1 à 5 lots de chacun en stock.
+- **Déchargement prioritaire** : les livraisons économiques d’un quai Mk2 arrivent 25 % plus vite, 50 % dès Mk3. Les livraisons express restent immédiates.
+- Le débit de sortie d’un quai n’a pas d’autre limite que la place sur le convoyeur : chaque sortie envoie une unité dès que le tapis a de la place. Les sorties en plus des Mk4 et Mk5 augmentent donc le débit total.
+- La sauvegarde v30 enregistre les niveaux Mk4 et Mk5, les sorties réservées et les lots de réassort.
+
 ## 0.29.0 — Tampons, retrait d’objets, répartiteur intelligent et remplacement des convoyeurs
 
 - **Tampons plus grands** : chaque entrée d’une machine garde 4 lots de son ingrédient en Mk1, 6 en Mk2 et 8 en Mk3 (2 auparavant) ; chaque sortie, y compris celle des rebuts, garde autant d’unités finies.

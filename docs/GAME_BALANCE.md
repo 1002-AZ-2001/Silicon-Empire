@@ -10,6 +10,18 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Quai de réception v0.30.0
+
+| Niveau | Prix de l’amélioration | Sorties | Place | Articles en réassort | Livraisons économiques |
+|---|---:|---:|---:|---:|---:|
+| Mk1 | — | 1 | 100 | 4 | 90 s |
+| Mk2 | 2 100 € | 2 | 200 | 5 | −25 % |
+| Mk3 | 4 200 € | 3 | 400 | 6 | −50 % |
+| Mk4 | 8 400 € | 4 | 800 | 7 | −50 % |
+| Mk5 | 16 800 € | 5 | 1 600 | 8 | −50 % |
+
+- Réassort : de 1 à 5 lots de 10 unités gardés pour chaque article. Recherche « Plateforme logistique » : 25 PC gaming emballés, 150 s, après Automatisation avancée et Quai agrandi.
+
 ## Tampons, revente et répartiteur intelligent v0.29.0
 
 | Niveau | Lots par entrée | Unités par sortie |

@@ -293,6 +293,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
   const setRecipe = (id: number, alternate: boolean) => report(dispatch({ kind: 'set-recipe', id, alternate }));
   const chooseAlternate = (machine: ComponentMachine) => report(dispatch({ kind: 'choose-alternate', machine }));
   const setRules = (id: number, rules: readonly [SmartRule, SmartRule, SmartRule]) => report(dispatch({ kind: 'set-rules', id, rules }));
+ const setOutputFilter = (id: number, port: number, item: ItemType | null) => report(dispatch({ kind: 'set-output-filter', id, port, item }));
   const takeOut = (id: number, item: ItemType, count: number, mode: 'recover' | 'sell') => report(dispatch({ kind: 'take-out', id, item, count, mode }));
   /** Selects a machine of the layout shown and centres the map on it. */
   function inspectMachine(id: number) {
@@ -423,8 +424,8 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     return career({ kind: 'repay-loan', offer }, ({ t, money }) => t.feedback.loanRepaid(money(cost)));
   }
 
-  function setRestock(id: number, items: readonly ItemType[]) {
-    const result = dispatch({ kind: 'set-restock', id, items });
+  function setRestock(id: number, items: readonly ItemType[], lots?: number) {
+    const result = dispatch({ kind: 'set-restock', id, items, ...(lots === undefined ? {} : { lots }) });
     store.setState({
       feedback: result.ok ? { kind: 'success', message: ({ t }) => t.feedback.restockSet } : { kind: 'error', message: errorMessage(result.reason) },
     });
@@ -614,7 +615,7 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
 
   return {
     store, clock, setSpeed, togglePause, order, checkout, setCartLots, buyParcel, hire, fire, assign, chooseSpecialty, takeLoan, repayLoan, buyTech, adoptEra, selectSite, setRoute, setHouseChips, launchCampaign, setPriority, buyFactory, setSubsidiary, repair, setRestock, brand, configure, selectMilestone, selectResearch, upgrade, setProductModel,
-    setClock, setModules, setRecipe, chooseAlternate, measuredRate, inspectMachine, setRules, takeOut,
+    setClock, setModules, setRecipe, chooseAlternate, measuredRate, inspectMachine, setRules, takeOut, setOutputFilter,
     startSale: (model: ProductModel) => changeSale(model), cancelSale: () => changeSale(),
     publishDesign,
     startLine, extendLine, cancelLine, finishLine,

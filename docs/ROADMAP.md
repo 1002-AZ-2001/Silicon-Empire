@@ -85,6 +85,8 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.27.0** ajoute les cadences réglables, les recettes alternatives de la presse et de la graveuse, le débit par produit et un planificateur avec diagnostic sur le site affiché.
 
+**v0.30.0** porte le quai de réception jusqu’en Mk5 (5 sorties, 1 600 unités), avec sorties réservées par composant, réassort de 4 à 8 articles et jusqu’à 5 lots, et déchargement prioritaire des livraisons économiques.
+
 **v0.29.0** agrandit les tampons des machines (4/6/8 lots selon le niveau), permet de retirer ou revendre les objets d’une machine, ajoute le répartiteur intelligent (règles par sortie, trop-plein) et le remplacement des convoyeurs par un bâtiment posé dessus.
 
 **v0.28.0** réunit les deux versions de la cadence : cadence libre (modules de cadence), les recettes alternatives débloquées par prototypes, les taux par minute, le planificateur, les routeurs collés à tout bord d’un bâtiment, une deuxième entrée pour les machines à plusieurs ingrédients, les rampes automatiques de l’étage, et des cartes Monde et Ville redessinées avec un fil de navigation.

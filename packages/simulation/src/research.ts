@@ -126,7 +126,15 @@ export function researchMachines(progress: Progress, research: ResearchState): M
  * advanced automation for Mk3.
  */
 export function upgradeUnlocked(progress: Progress, research: ResearchState, machine: MachineType, level: UpgradeLevel = 2): boolean {
-  if (!UPGRADE_COSTS[machine]) return false;
+  if (UPGRADE_COSTS[machine]?.[level] === undefined) return false;
+  // Mk4 and Mk5 (receiving dock only) need Mk3 first, then the international licence (Mk4) and the
+  // semiconductor licence (Mk5) in a career, or the dock hub research in classic.
+  if (level >= 4) {
+    if (!upgradeUnlocked(progress, research, machine, 3)) return false;
+    if (progress.sandbox) return true;
+    if (progress.career) return progress.career.technologies.includes('global') && (level === 4 || progress.career.technologies.includes('semiconductors'));
+    return RESEARCH_IDS.some(id => RESEARCH[id].effect.kind === 'dock-hub' && researched(progress, research, id));
+  }
   if (progress.sandbox) return true;
   if (progress.career) return progress.career.technologies.includes(level === 2 ? 'automation' : 'robotics');
   const mk2 = RESEARCH_IDS.some(id => {
