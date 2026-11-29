@@ -156,6 +156,43 @@ test('vue 3D isométrique : vise le centre, tourne par quarts de tour, construit
   await expect(page.getByRole('button', { name: 'Vue de dessus' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('affiche une infobulle au survol, les calques Énergie et Production et une mini-carte qui déplace la vue', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Calques');
+  await page.getByRole('button', { name: /^Banc de test/ }).click();
+  await clickTile(page, 32, 32);
+  await page.keyboard.press('Escape');
+  const point = await tileAtCenterZoom(page, 32, 32);
+  await page.mouse.move(point.x, point.y);
+  const tooltip = page.getByRole('tooltip');
+  await expect(tooltip).toContainText('Banc de test');
+  await expect(tooltip).toContainText('/min');
+
+  const layers = page.getByRole('group', { name: 'Calques' });
+  await expect(layers.getByRole('button', { name: 'Aucun' })).toHaveAttribute('aria-pressed', 'true');
+  await layers.getByRole('button', { name: 'Production' }).click();
+  await expect(layers.getByRole('button', { name: 'Production' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Coupé / bloqué')).toBeVisible();
+  await expect.poll(() => readPixel(page, point.x, point.y)).not.toEqual(await readPixel(page, point.x, point.y + 80));
+  await layers.getByRole('button', { name: 'Énergie' }).click();
+  await expect(page.getByText('Source d’énergie')).toBeVisible();
+  await layers.getByRole('button', { name: 'Aucun' }).click();
+  await expect(page.getByText('Coupé / bloqué')).toBeHidden();
+
+  // A click on the minimap's corner moves the view there: the tile under the screen centre changes.
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error('La grille est invisible.');
+  const centre = { x: box.x + box.width / 2 + 16, y: box.y + box.height / 2 + 16 };
+  await page.mouse.move(centre.x, centre.y);
+  await expect(coordinates(page)).toHaveText('X 33 / Y 33');
+  const minimap = page.getByRole('img', { name: 'Mini-carte' });
+  const map = await minimap.boundingBox();
+  if (!map) throw new Error('La mini-carte est invisible.');
+  await minimap.click({ position: { x: map.width * 0.8, y: map.height * 0.8 } });
+  await page.mouse.move(centre.x + 1, centre.y);
+  await expect(coordinates(page)).not.toHaveText('X 33 / Y 33');
+});
+
 test('zoome sous le pointeur, recentre et déplace la caméra sans construire pendant un glisser', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Vue de l’atelier');

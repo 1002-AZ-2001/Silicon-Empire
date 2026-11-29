@@ -1,18 +1,18 @@
-import { CONVEYOR, CONVEYOR_SPEEDS, LAND, TIME, isBelt, isConveyor, isLineType, recipeOf } from '@silicon-empire/game-data';
+import { CONVEYOR, CONVEYOR_SPEEDS, LAND, POWER_SOURCES, STORAGE_UNITS, TIME, isBelt, isConveyor, isLineType, recipeOf } from '@silicon-empire/game-data';
 import {
   checkBuild, checkCables, checkPipes, checkMove, depositsOf, checkFloor, checkLine, fitsMap, siteOf, siteView, footprintOf, linksOf, machineAt, neighbour, portsOf, previewTarget, productionStatus,
-  ownedBounds, parcelBounds, parcelForSale, parcelPrice, powerOf, roomsOf,
+  ownedBounds, parcelBounds, parcelForSale, parcelPrice, powerOf, roomsOf, isPlant, powerUse, machineRecipe as machineRecipeOf,
 } from '@silicon-empire/simulation';
 import * as THREE from 'three';
 import { BELT_FRAMES, BELT_PERIOD } from '../art/machines';
 import { currentTranslator } from '../i18n';
 import { buildsUpstairs, floorOf, isBuildTool, isCableTool, isDrawTool, isPipeTool, lays, machinesIn } from './controls';
 import { RING_TILES } from './landscape';
-import { disposeSprite, loadSceneAssets, textSprite } from './scene3d/assets';
+import { disposeSprite, loadSceneAssets, softwareRenderer, textSprite } from './scene3d/assets';
 import { BOX, BuildingMaterials, PLANE, UPPER_Y, buildingMesh, heightOf } from './scene3d/buildings';
 import { CameraRig, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from './scene3d/camera';
 import { Scenery } from './scene3d/scenery';
-import type { CableTool, WorkshopControls } from './controls';
+import type { CableTool, DataView, WorkshopControls } from './controls';
 import type { ConveyorType, DepositKind, Direction, FloorType, ItemType, RegionId, RoomType } from '@silicon-empire/game-data';
 import type { Footprint, Machine, Simulation, Tile, World, WorldPort } from '@silicon-empire/simulation';
 import type { PaintedFloor, SceneAssets } from './scene3d/assets';
@@ -92,23 +92,6 @@ function own<T extends THREE.Material | THREE.BufferGeometry>(group: THREE.Group
   return resource;
 }
 
-/**
- * Whether WebGL runs on a software renderer (no graphics card, as in some virtual machines): the view then
- * drops shadows and antialiasing to stay fluid.
- */
-function softwareRenderer(): boolean {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2') ?? document.createElement('canvas').getContext('webgl');
-    if (!gl) return true;
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /swiftshader|llvmpipe|software|softpipe/i.test(name);
-  } catch {
-    return true;
-  }
-}
-
 /** Removes every child of a group, freeing the label sprites and the resources it held. */
 function empty(group: THREE.Group) {
   for (const resource of (group.userData.owned ?? []) as (THREE.Material | THREE.BufferGeometry)[]) resource.dispose();
@@ -142,7 +125,7 @@ export class WorkshopScene {
   private readonly layers = {
     layout: new THREE.Group(), floors: new THREE.Group(), rooms: new THREE.Group(), cables: new THREE.Group(), pipes: new THREE.Group(),
     deposits: new THREE.Group(), land: new THREE.Group(), marks: new THREE.Group(), lights: new THREE.Group(), units: new THREE.Group(),
-    preview: new THREE.Group(),
+    preview: new THREE.Group(), data: new THREE.Group(),
   };
   private hoverPoint: ScreenPoint | null = null;
   private gesture: PointerGesture | null = null;
@@ -155,6 +138,8 @@ export class WorkshopScene {
   private drawnCables: World['cables'] | null = null;
   private drawnPipes: World['pipes'] | null = null;
   private drawnDeposits: string | null = null;
+  private drawnDataView: DataView | null = null;
+  private lastArea = '';
   private litWorld: World | null = null;
   private beltScroll: Record<ConveyorType, number> = { conveyor: 0, 'conveyor-fast': 0, 'conveyor-express': 0 };
   private readonly unitSprites = new Map<number, THREE.Sprite>();
@@ -173,7 +158,7 @@ export class WorkshopScene {
     private readonly controls: WorkshopControls,
     private readonly onReady: () => void,
   ) {
-    this.scene.background = new THREE.Color(0x111917);
+    this.scene.background = new THREE.Color(0xd7e9f2);
     this.scene.add(new THREE.HemisphereLight(0xeef6ff, 0x4a5a50, 2.4));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -239,6 +224,7 @@ export class WorkshopScene {
           this.resetView();
         }
         if (state.topView !== previous.topView || state.viewTurn !== previous.viewTurn) this.syncView();
+        if (state.dataView !== previous.dataView) this.drawLights();
         // A panel asked to show a machine: centre the map on it.
         if (state.focus && state.focus !== previous.focus) {
           this.rig.target.set(state.focus.x, 0, state.focus.y);
@@ -352,7 +338,19 @@ export class WorkshopScene {
     shadow.updateProjectionMatrix();
     this.sun.target.position.copy(this.rig.target);
     this.sun.position.copy(this.rig.target).add(new THREE.Vector3(-30, 60, -18));
+    this.publishArea();
     this.updateAim(this.hoverPoint);
+  }
+
+  /** Ground corners of the screen for the minimap, published only when they move by a tenth of a tile. */
+  private publishArea() {
+    const corners = [[0, 0], [this.rig.width, 0], [this.rig.width, this.rig.height], [0, this.rig.height]]
+      .map(([x, y]) => this.rig.groundAt({ x: x ?? 0, y: y ?? 0 }))
+      .map(point => ({ x: Math.round(point.x * 10) / 10, y: Math.round(point.z * 10) / 10 }));
+    const key = corners.map(({ x, y }) => `${x},${y}`).join(';');
+    if (key === this.lastArea) return;
+    this.lastArea = key;
+    this.controls.store.setState({ viewArea: corners });
   }
 
   /** Tile under a screen point, on the upper level while it is the one being built on. */
@@ -702,9 +700,12 @@ export class WorkshopScene {
   /** Status light on each production machine: green working, amber waiting for parts, red output full. */
   private drawLights() {
     const world = this.world();
-    if (world === this.litWorld) return;
+    const { dataView } = this.controls.store.getState();
+    if (world === this.litWorld && dataView === this.drawnDataView) return;
     this.litWorld = world;
+    this.drawnDataView = dataView;
     this.dirty = true;
+    this.drawData(world, dataView);
     empty(this.layers.lights);
     for (const machine of world.machines) {
       if (!recipeOf(machine.type, undefined, undefined, undefined, undefined, machine.ore)) continue;
@@ -716,6 +717,39 @@ export class WorkshopScene {
       light.position.set(x + width - 0.22, heightOf(machine.type) + 0.1, y + 0.22);
       this.layers.lights.add(light);
     }
+  }
+
+  /**
+   * Data view: a coloured plate over each building. Power: green when fully supplied, amber when short,
+   * red without power, blue for sources and storage. Production: the state of each machine with a recipe.
+   */
+  private drawData(world: World, view: DataView) {
+    empty(this.layers.data);
+    if (view === 'none') return;
+    const power = view === 'power' && world.utilities.enabled ? powerOf(world) : null;
+    for (const machine of world.machines) {
+      let color: number | null = null;
+      if (view === 'power') {
+        if (POWER_SOURCES[machine.type] || STORAGE_UNITS[machine.type] || isPlant(machine)) color = 0x2f80c9;
+        else if (powerUse(machine) > 0) {
+          const index = power?.machineNetwork.get(machine.id);
+          const ratio = !world.utilities.enabled ? 1 : index === undefined ? 0 : power?.networks[index]?.ratio ?? 0;
+          color = ratio >= 1 ? 0x4caf50 : ratio > 0 ? 0xf0b24a : 0xe53935;
+        }
+      } else if (recipeOf(machine.type, undefined, undefined, undefined, undefined, machine.ore) || machineRecipeOf(world, machine)) {
+        const status = productionStatus(world, machine.id);
+        color = status === 'working' ? 0x4caf50 : status === 'starved' ? 0xf0b24a : 0xe53935;
+      }
+      if (color === null) continue;
+      const footprint = footprintOf(machine);
+      this.layers.data.add(this.overlay(footprint, color, 0.55, (machine.elevated ? UPPER_Y : 0) + heightOf(machine.type) + 0.03));
+    }
+  }
+
+  /** Screen position of the centre of a tile's top, for a tooltip; null before the view is ready. */
+  screenOfTile(tile: Tile, height = 0): ScreenPoint | null {
+    if (!this.ready) return null;
+    return this.rig.screenOf(new THREE.Vector3(tile.x + 0.5, height, tile.y + 0.5));
   }
 
   /** Units are drawn between their previous and current tick positions. */

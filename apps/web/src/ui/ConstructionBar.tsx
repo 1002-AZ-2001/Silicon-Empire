@@ -135,6 +135,7 @@ export function ConstructionBar({ controls, world, onGuide, highlight = null }: 
             key={option}
             aria-selected={category === option}
             className="tool-tab"
+            data-category={option}
             onClick={() => setCategory(option)}
           >
             {t.construction.categories[option]}
@@ -147,6 +148,7 @@ export function ConstructionBar({ controls, world, onGuide, highlight = null }: 
             type="button"
             aria-pressed={tool === item.tool}
             className={`tool-card${item.tool === 'demolish' ? ' tool-danger' : ''}${pointed(item.tool) ? ' tutorial-target' : ''}`}
+            data-category={categoryOf(item.tool) ?? 'tools'}
             aria-keyshortcuts={item.key ?? undefined}
             onClick={() => controls.selectTool(item.tool)}
             key={item.tool}

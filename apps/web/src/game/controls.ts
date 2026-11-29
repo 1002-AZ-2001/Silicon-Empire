@@ -85,6 +85,10 @@ interface WorkshopUi {
   selectedId: number | null;
   /** Centre of an equipment footprint, requested by a panel. */
   focus: Tile | null;
+  /** Data view drawn over the 3D map (v0.32.1): power supply or production state of each building. */
+  dataView: DataView;
+  /** Ground corners of the screen, in tiles, for the minimap; null before the first frame. */
+  viewArea: readonly { x: number; y: number }[] | null;
   /** Parcel not owned yet, picked on the map to see its price. */
   selectedParcel: number | null;
   /** Buildings waiting for the demolition to be confirmed. */
@@ -150,6 +154,9 @@ export function isBuildTool(tool: Tool): tool is MachineType {
 
 const VIEW_KEY = 'silicon-empire:view';
 
+export const DATA_VIEWS = ['none', 'power', 'production'] as const;
+export type DataView = (typeof DATA_VIEWS)[number];
+
 /** The player's last 3D view: top or isometric and its quarter turn, kept in this browser only. */
 function storedView(): { topView: boolean; viewTurn: number } {
   try {
@@ -168,6 +175,8 @@ export function createWorkshopControls(simulation: Simulation, initialSpeed: Spe
     hover: null,
     selectedId: null,
     focus: null,
+    dataView: 'none',
+    viewArea: null,
     selectedParcel: null,
     demolition: [],
     area: null,

@@ -81,6 +81,8 @@ La machine produit, le quai d’expédition vend : le capital monte. Le panneau 
 | Zoomer | Molette |
 | Vue de dessus / isométrique | V, ou le bouton grille au-dessus de la carte |
 | Tourner la vue d’un quart de tour | Flèches circulaires au-dessus de la carte |
+| Calques Énergie / Production | Boutons en bas à droite de la carte |
+| Aller vers une zone | Clic sur la mini-carte, en bas à gauche |
 | Tourner un équipement | R |
 | Pause | P |
 | Annuler un outil | Échap |

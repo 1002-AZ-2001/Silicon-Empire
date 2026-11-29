@@ -1,5 +1,5 @@
 import { LAND, START_YEARS, WORKSHOP, eraOfYear } from '@silicon-empire/game-data';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import workshopArt from '../art/workshop-menu.webp';
 import { BACKUP_LIMIT_BYTES, downloadBackup, parseBackup } from '../persistence/backup';
 import { addSave, listSaves, loadSave, removeSave } from '../persistence/indexed-saves';
@@ -10,6 +10,8 @@ import type { GameMode } from '@silicon-empire/simulation';
 import type { CurrencyChoice } from '../i18n';
 import { Dialog, Icon } from './shared';
 import { UpdatePanel } from './UpdatePanel';
+
+const MenuBackdrop = lazy(() => import('../game/MenuBackdrop'));
 import { PlotPicker } from './TownMap';
 import type { SaveRecord } from '../persistence/save-data';
 
@@ -119,6 +121,7 @@ export function MainMenu({ onNewGame, onResume }: {
     <div className="menu-shell">
       <div className="menu-visual" aria-hidden="true">
         <img src={workshopArt} alt="" fetchPriority="high" />
+        <Suspense fallback={null}><MenuBackdrop /></Suspense>
       </div>
 
       <header className="menu-header menu-frame">

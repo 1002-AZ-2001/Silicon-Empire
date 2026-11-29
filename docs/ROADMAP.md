@@ -85,6 +85,8 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.27.0** ajoute les cadences réglables, les recettes alternatives de la presse et de la graveuse, le débit par produit et un planificateur avec diagnostic sur le site affiché.
 
+**v0.32.1** refait l’interface en thème clair et coloré (barre de construction en bas, catégories colorées), ajoute infobulles, calques Énergie et Production, mini-carte et un menu principal avec une usine en 3D. **v0.32.2** passera les vues Ville et Monde en 3D.
+
 **v0.32.0** remplace la carte 2D par une vue 3D en temps réel (Three.js) : isométrique tournante ou vue de dessus, bâtiments en volume, tapis animés, décor saisonnier, ombres. La refonte de l’interface suit en v0.32.x.
 
 **v0.31.0** ajoute les contrats (tableau mensuel, quai réservé, échéance) et une chaîne de missions, les fluides par tuyau (pompes, pressuriseur, réservoirs), onze machines à recettes, six centrales électriques et quatre branches de déblocage.

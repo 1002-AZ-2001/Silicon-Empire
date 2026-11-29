@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.32.1 — Nouvelle interface claire, infobulles, calques, mini-carte et menu en 3D
+
+- **Thème clair et coloré** : panneaux blancs aux coins arrondis et ombres douces, onglets de construction colorés par catégorie (logistique bleu, production orange, fluides turquoise, énergie jaune, aménagement violet), boutons de panneaux en pastilles, ciel et sol clairs dans la vue 3D.
+- **Barre de construction en bas** sur une seule rangée qui défile, chaque carte marquée de la couleur de sa catégorie : la carte gagne de la hauteur.
+- **Infobulle** au survol d’un bâtiment avec l’outil Inspecter : nom, niveau, état, débit nominal par minute, stock et consommation électrique.
+- **Calques de données** (en bas à droite de la carte) : **Énergie** colore chaque bâtiment selon son alimentation (vert, ambre, rouge, sources en bleu) ; **Production** selon l’état de chaque machine (en marche, en attente, bloquée). Une légende les accompagne.
+- **Mini-carte** (en bas à gauche) : le terrain, les bâtiments par catégorie et la zone affichée ; un clic y centre la vue.
+- **Menu principal** : une petite usine en 3D tourne lentement en fond ; sans WebGL, l’illustration d’origine reste. Sur un rendu logiciel ou si l’animation réduite est demandée, la scène reste immobile.
+- Les vues Ville et Monde passeront en 3D dans la prochaine version.
+
 ## 0.32.0 — Vue 3D en temps réel
 
 - **L’atelier passe en 3D** : vue **isométrique** par défaut, que l’on **tourne par quarts de tour** (boutons au-dessus de la carte), ou **vue de dessus** (bouton ou touche **V**) à la même échelle que l’ancienne carte. Le choix de vue est mémorisé dans le navigateur.
