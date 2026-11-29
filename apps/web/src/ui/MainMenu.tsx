@@ -274,7 +274,7 @@ export function MainMenu({ onNewGame, onResume }: {
   );
 }
 
-function CurrencySelect() {
+export function CurrencySelect() {
   const { t, locale, currencyName } = useI18n();
   const choice = useCurrencyChoice();
   return (

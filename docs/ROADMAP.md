@@ -85,6 +85,8 @@ L’assembleur et le banc de test restent sans ports ni inventaire jusqu’à la
 
 **v0.27.0** ajoute les cadences réglables, les recettes alternatives de la presse et de la graveuse, le débit par produit et un planificateur avec diagnostic sur le site affiché.
 
+**Refonte tycoon (branche `refonte/tycoon-pc`)** : prototype d’un tycoon de marque informatique qui remplace, dans cette branche, le jeu d’usine. Voir [TYCOON.md](TYCOON.md). Les jalons ci-dessous décrivent le jeu d’usine de `main`.
+
 **v0.32.1** refait l’interface en thème clair et coloré (barre de construction en bas, catégories colorées), ajoute infobulles, calques Énergie et Production, mini-carte et un menu principal avec une usine en 3D. **v0.32.2** passera les vues Ville et Monde en 3D.
 
 **v0.32.0** remplace la carte 2D par une vue 3D en temps réel (Three.js) : isométrique tournante ou vue de dessus, bâtiments en volume, tapis animés, décor saisonnier, ombres. La refonte de l’interface suit en v0.32.x.

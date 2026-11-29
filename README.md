@@ -2,6 +2,8 @@
 
 *From components to an industrial empire.*
 
+> **Branche `refonte/tycoon-pc`** : prototype d’un tycoon de marque informatique. On conçoit un PC (public, processeur, graphismes, refroidissement), on fixe son prix et sa série, on le lance et le rapport de ventes explique le résultat avant la révision suivante. Lancer avec `pnpm dev`, puis **Nouvelle partie**. Règles et équilibrage : [docs/TYCOON.md](docs/TYCOON.md). La description ci-dessous concerne le jeu d’usine de `main`.
+
 Jeu de gestion industrielle électronique et informatique en 2D, solo et jouable dans un navigateur. En mode **Carrière**, on part de zéro : un prêt à la banque, une spécialité (composants passifs, circuits imprimés ou énergie), puis des licences pour fabriquer des cartes électroniques et enfin des ordinateurs. L’atelier fait 64 × 64 tuiles et s’agrandit par parcelles jusqu’à 128 × 128. Le mode **Classique** démarre avec 25 000 € pour assembler des PC et débloquer des équipements palier après palier ; le **bac à sable** débloque tout dès le départ.
 
 ## Langues
