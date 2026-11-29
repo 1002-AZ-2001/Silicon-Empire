@@ -65,6 +65,16 @@ Le format IndexedDB v1 (v0.1.0) enregistrait un atelier par identifiant avec son
 - Les livraisons différées réservent la capacité du quai et débitent le capital à la commande. Elles entrent dans le stock et le registre des unités achetées au tick d’arrivée. Un quai qui attend des lots reste en place jusqu’à leur arrivée.
 - Le format v8 conserve les révisions, les délais et la réservation des stocks. Les commandes standard du format v7 gardent leurs conditions.
 
+## Contrats, fluides, machines à recettes et centrales (v0.31.0)
+
+- Données (`game-data`) : `contracts.ts` (`CONTRACT_ITEMS`, `CONTRACTS`, `MISSIONS`, `maxContractReward`) ; catégorie d’objet `fluid`, `FLUIDS`/`isFluid`, `DEPOSIT_KINDS`, `DEPOSIT_MACHINES`, `FLUID_EXTRACTION`, `PIPES` ; `RECIPE_MACHINES`, `isRecipeMachine`, `recipesOf`, `recipeOf(…, recipeId)` ; `POWER_PLANTS`, `PLANT_BUFFERS`, `GEOTHERMAL` ; licences `metallurgy`, `chemistry`, `nuclear`, `advanced-fab` et recherches `*-lab` à effet `branch` (mêmes ensembles `METALLURGY`, `CHEMISTRY`, `NUCLEAR`, `FRONTIER`).
+- Contrats (`simulation/contracts.ts`) : `World.contracts` (offres, actifs, mission, compteurs). `contractOffers` tire les offres du mois par un générateur congruentiel à graine fixe, parmi les objets fabricables et non commandables. `refreshContracts` au changement de mois ; `deliverToContract` dans la livraison des quais d’expédition ; commandes `accept-contract`, `abandon-contract`, `assign-contract` (`Machine.contract`, quai de l’atelier sans route). L’intégrité borne les primes et compte `paidCents` dans le plafond de capital, `penaltyCents` dans les dépenses, `delivered` dans la conservation des unités.
+- Fluides : ce sont des `ItemType` ; stocks et registre inchangés, donc conservés. Les convoyeurs ne les émettent jamais. `fluids.ts` : `pipeNetworks` (en cache par liste de machines et de tuyaux), `networkOf`, `pressurized`. Le transfert a lieu une fois par seconde, avec un budget `PIPES.unitsPerSecond` par fluide et par réseau : sources vers consommateurs, sources vers réservoirs, réservoirs vers consommateurs. Commandes `lay-pipe`/`remove-pipe`.
+- Centrales (`plants.ts`) : `World.burners` (ticks restants par centrale), `fuelRoom`, `plantKw`, `geothermalKw` (onde triangulaire en kW entiers, identique sur tout moteur). `powerOf` ajoute les centrales et le bonus de fusion à leur réseau.
+- Machines à recettes : `Machine.recipeId` (absent = première recette), commande `choose-recipe` (sans lot en cours, stock compatible). `producersOf` propose chaque recette au planificateur.
+- Web : outil tuyau (`CableTool` étendu, `isPipeTool`, `lays`), calque de tuyaux dans la scène, onglet Fluides, `ContractsPanel`, inspecteur (recette, raccordement, centrale, contrat du quai).
+- Format v31 : `contracts`, `pipes`, `burners` (atelier et sites), `Machine.recipeId`, `Machine.contract`. `migrateV30` distribue le tableau d’offres du mois.
+
 ## Quai de réception Mk4 et Mk5 (v0.30.0)
 
 - `UPGRADE_LEVELS` va jusqu’à 5 ; `UPGRADE_COSTS` est partiel par niveau, seul `receiving` a Mk4 et Mk5. `nextLevel` suit les prix définis. `upgradeUnlocked` (niveau 4 et 5) : Mk3 d’abord, puis licences `global` (et `semiconductors` pour Mk5) ou la recherche `dock-hub`. Ports de niveau 4 et 5 dans `MACHINES.receiving`.

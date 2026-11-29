@@ -10,6 +10,30 @@
 | Assemblage initial | 30 s simulées par PC |
 | Prix exemple Gaming X1 | 899 € |
 
+## Contrats, fluides et centrales v0.31.0
+
+| Contrats | Valeur |
+|---|---|
+| Offres par mois | 3 (renouvelées toutes les 5 min simulées) |
+| Contrats actifs | 3 au plus |
+| Prime | 110 à 150 % de la valeur de référence, arrondie à l’euro |
+| Délai | 1 à 3 mois |
+| Retard | 50 % de la prime |
+| Abandon | 20 % de la prime |
+
+| Centrale | Coût | Puissance | Combustibles par cycle | Cycle |
+|---|---:|---:|---|---:|
+| Biomasse | 1 500 € | 30 kW | 1 granulé de bois | 15 s |
+| Charbon | 6 000 € | 75 kW | 1 charbon + 3 eau | 6 s |
+| Carburant | 12 000 € | 150 kW | 1 carburant | 4 s |
+| Géothermie | 12 000 € | 100 / 200 / 300 kW ±30 % | — | onde d’une minute |
+| Nucléaire | 150 000 € | 1 000 kW | 1 barre + 20 eau | 300 s |
+| Fusion | 300 000 € | 500 kW, +10 % au réseau | 1 cœur de fusion | 1 800 s |
+
+- Tuyau : 10 € la tuile ; 10 unités par seconde de chaque fluide par réseau ; pressuriseur actif à 16 tuiles. Réservoir : 400 unités.
+- Licences de carrière : Métallurgie 50 000 €, Chimie et fluides 80 000 €, Nucléaire 200 000 €, Fabrication de pointe 250 000 €.
+- Références vérifiées (novembre 2026), utilisées comme ordres de grandeur seulement, noms et valeurs propres au jeu : dans *Satisfactory*, la centrale à charbon produit 75 MW pour 15 charbon et 45 m³ d’eau par minute, soit le rapport 1 : 3 repris ici ([wiki Satisfactory, Coal-Powered Generator](https://satisfactory.wiki.gg/wiki/Coal-Powered_Generator)) ; le générateur géothermique varie linéairement entre 0,5 et 1,5 fois sa moyenne sur un cycle d’une minute selon la pureté du geyser ([wiki Satisfactory, Geothermal Generator](https://satisfactory.wiki.gg/wiki/Geothermal_Generator)). Silicon Empire garde le cycle d’une minute mais limite l’écart à ±30 % pour rester lisible avec des puissances en kW.
+
 ## Quai de réception v0.30.0
 
 | Niveau | Prix de l’amélioration | Sorties | Place | Articles en réassort | Livraisons économiques |

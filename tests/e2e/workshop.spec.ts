@@ -1488,7 +1488,7 @@ test('trie la construction par onglets, cherche à la boutique, alimente une mac
   await expect(shop.getByRole('listitem', { name: 'Poudre céramique' })).toBeVisible();
   await shop.getByLabel('Rechercher').fill('');
   await shop.getByLabel('Trier').selectOption('priceDesc');
-  await expect(shop.getByRole('list', { name: 'Boutique de composants' }).getByRole('listitem').first()).toHaveAttribute('aria-label', 'Transformateur');
+  await expect(shop.getByRole('list', { name: 'Boutique de composants' }).getByRole('listitem').first()).toHaveAttribute('aria-label', 'Barre de combustible');
 });
 
 test('personnalise l’entreprise et confie le réassort d’un quai à un magasinier', async ({ page }) => {
