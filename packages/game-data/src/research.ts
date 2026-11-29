@@ -1,6 +1,8 @@
 import type { MachineType } from './construction';
 import type { ItemType } from './items';
 import type { MilestoneId } from './progression';
+import { CHEMISTRY, FRONTIER, METALLURGY, NUCLEAR } from './career';
+import type { Technology } from './career';
 
 /**
  * Research projects, run at the laboratory. Parts are delivered by conveyor like milestones;
@@ -9,7 +11,7 @@ import type { MilestoneId } from './progression';
  */
 export const RESEARCH_IDS = [
   'assembly-mk2', 'testing-mk2', 'packaging-mk2', 'dock-expansion', 'express-belts', 'yield-control', 'advanced-automation',
-  'smart-routing', 'dock-hub',
+  'smart-routing', 'dock-hub', 'metallurgy-lab', 'chemistry-lab', 'nuclear-lab', 'frontier-lab',
 ] as const;
 export type ResearchId = (typeof RESEARCH_IDS)[number];
 
@@ -25,7 +27,9 @@ export type ResearchEffect =
   /** Mk3 upgrades for every machine that has Mk2. */
   | { readonly kind: 'mk3' }
   /** Mk4 and Mk5 receiving docks (v0.30.0). */
-  | { readonly kind: 'dock-hub' };
+  | { readonly kind: 'dock-hub' }
+  /** A branch of buildings and the items they need (v0.31.0). */
+  | { readonly kind: 'branch'; readonly unlocks: Technology['unlocks'] };
 
 export interface Research {
   readonly cost: Readonly<Partial<Record<ItemType, number>>>;
@@ -91,6 +95,19 @@ export const RESEARCH: Readonly<Record<ResearchId, Research>> = {
     ticks: 3_000,
     requires: { research: ['advanced-automation', 'dock-expansion'] },
     effect: { kind: 'dock-hub' },
+  },
+  // v0.31.0: the same branches as the career licences.
+  'metallurgy-lab': {
+    cost: { 'pc-office-tested': 20 }, ticks: 1_800, requires: { milestones: ['flow-control'] }, effect: { kind: 'branch', unlocks: METALLURGY },
+  },
+  'chemistry-lab': {
+    cost: { 'pc-gaming-packaged': 15 }, ticks: 2_400, requires: { research: ['metallurgy-lab'] }, effect: { kind: 'branch', unlocks: CHEMISTRY },
+  },
+  'nuclear-lab': {
+    cost: { 'pc-professional-packaged': 10 }, ticks: 3_000, requires: { research: ['chemistry-lab'] }, effect: { kind: 'branch', unlocks: NUCLEAR },
+  },
+  'frontier-lab': {
+    cost: { 'pc-professional-packaged': 20 }, ticks: 3_600, requires: { research: ['nuclear-lab'] }, effect: { kind: 'branch', unlocks: FRONTIER },
   },
 };
 

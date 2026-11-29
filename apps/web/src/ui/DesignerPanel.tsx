@@ -11,7 +11,7 @@ export function DesignerPanel({ world, controls, onClose }: { world: World; cont
   const { t, money } = useI18n();
   const [spec, setSpec] = useState(world.design?.spec ?? DEFAULT_DESIGN);
   const [error, setError] = useState<CommandError | null>(null);
-  const purchasable = orderableItems(world.progress);
+  const purchasable = orderableItems(world.progress, world.research);
   const power = designPower(spec);
   const enoughPower = power.available >= power.required;
   const parts = designParts(spec);

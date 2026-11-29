@@ -78,7 +78,7 @@ function Calculator({ world, controls, onClose }: { world: World; controls: Work
   const [make, setMake] = useState<readonly ItemType[]>([]);
   if (!target) return <p className="placement-status">{t.planner.empty}</p>;
   const plan = planProduction(world, target, rate, { alternates, make, level });
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   // Items the plan could make instead of buying, and alternatives the plan's machines could run.
   const makeable = ITEM_TYPES.filter(item => item !== target && producers.has(item) && orderable.has(item) &&
     (plan.purchases.some(line => line.item === item) || make.includes(item)));

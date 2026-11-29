@@ -1,11 +1,27 @@
 import { TIME } from './construction';
 import type { MachineType } from './construction';
+import type { ItemType } from './items';
 
 /**
  * Electricity and wear, for workshops created from v0.11.0 on. Machines draw power from the network
  * of cables they touch; sources feed that network. Production machines wear out with each batch.
  */
 export const POWER_USE_KW: Readonly<Partial<Record<MachineType, number>>> = {
+  smelter: 12,
+  'alloy-furnace': 25,
+  press: 8,
+  'assembly-station': 15,
+  'fab-line': 55,
+  'chem-plant': 40,
+  mixer: 30,
+  canner: 6,
+  'ion-implanter': 400,
+  'quantum-fab': 600,
+  recycler: 20,
+  'water-pump': 10,
+  'oil-pump': 30,
+  pressurizer: 60,
+  'well-extractor': 5,
   assembler: 10, tester: 8, packager: 6, lab: 20,
   'capacitor-press': 12, 'pcb-etcher': 15, 'coil-winder': 15, 'smt-line': 30,
   'ram-fab': 35, 'cpu-fab': 50, 'gpu-fab': 55,
@@ -25,6 +41,33 @@ export const POWER_SOURCES: Readonly<Partial<Record<MachineType, PowerSource>>> 
   // Peak output; the sun sets how much of it arrives (ENERGY).
   'solar-panel': { supplyKw: 40, billPerKwCents: 0, monthlyCents: 0 },
 };
+
+/**
+ * Power plants (v0.31.0): each burns one set of `fuels` (items by conveyor, fluids by pipe) every
+ * `burnTicks` and gives `kw` while it burns. The nuclear plant leaves a unit of waste per fuel rod, sent out
+ * by its output port; the fusion reactor also raises the supply of its whole network by `gridBoostPercent`.
+ */
+export interface PowerPlant {
+  readonly kw: number;
+  readonly fuels: Readonly<Partial<Record<ItemType, number>>>;
+  readonly burnTicks: number;
+  readonly waste?: ItemType;
+  readonly gridBoostPercent?: number;
+}
+
+export const POWER_PLANTS: Readonly<Partial<Record<MachineType, PowerPlant>>> = {
+  'biomass-burner': { kw: 30, fuels: { 'wood-pellets': 1 }, burnTicks: 300 },
+  'coal-generator': { kw: 75, fuels: { coal: 1, water: 3 }, burnTicks: 120 },
+  'fuel-generator': { kw: 150, fuels: { fuel: 1 }, burnTicks: 80 },
+  'nuclear-plant': { kw: 1_000, fuels: { 'fuel-rod': 1, water: 20 }, burnTicks: 6_000, waste: 'nuclear-waste' },
+  'fusion-reactor': { kw: 500, fuels: { 'fusion-core': 1 }, burnTicks: 36_000, gridBoostPercent: 10 },
+};
+
+/** Fuel sets a plant keeps in stock, and waste units it holds before stopping. */
+export const PLANT_BUFFERS = { fuelSets: 4, waste: 10 } as const;
+
+/** Geothermal plant on a geyser: its output by purity swings by `swingPercent` over `cycleTicks`. */
+export const GEOTHERMAL = { kw: { poor: 100, normal: 200, rich: 300 }, cycleTicks: 1_200, swingPercent: 30 } as const;
 
 /** Energy storage: what it holds and how fast it gives it back. A UPS only discharges while the grid is cut. */
 export const STORAGE_UNITS: Readonly<Partial<Record<MachineType, { readonly capacityKwh: number; readonly powerKw: number; readonly cutOnly: boolean }>>> = {

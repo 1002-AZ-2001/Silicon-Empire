@@ -19,11 +19,13 @@ export interface Site {
   readonly floors: World['floors'];
   readonly parcels: World['parcels'];
   readonly cables: World['cables'];
+  readonly pipes?: World['pipes'];
+  readonly burners?: World['burners'];
   readonly energy: World['energy'];
 }
 
 /** Fields of a world that belong to one site. */
-export const SITE_LAYOUT_KEYS = ['machines', 'stocks', 'belts', 'routers', 'production', 'finished', 'floors', 'parcels', 'cables', 'energy'] as const;
+export const SITE_LAYOUT_KEYS = ['machines', 'stocks', 'belts', 'routers', 'production', 'finished', 'floors', 'parcels', 'cables', 'pipes', 'burners', 'energy'] as const;
 
 /** Buildings that only exist at the home workshop. */
 export const HOME_ONLY_MACHINES: readonly MachineType[] = ['headquarters', 'lab'];
@@ -47,7 +49,7 @@ export function siteView(world: World, region: RegionId): World {
   if (!site) throw new RangeError(`Site absent : ${region}.`);
   return {
     ...world, machines: site.machines, stocks: site.stocks, belts: site.belts, routers: site.routers, production: site.production,
-    finished: site.finished, floors: site.floors, parcels: site.parcels, cables: site.cables, energy: site.energy, region,
+    finished: site.finished, floors: site.floors, parcels: site.parcels, cables: site.cables, pipes: site.pipes, burners: site.burners, energy: site.energy, region,
   };
 }
 
@@ -58,16 +60,22 @@ export function withSite(world: World, view: World): World {
   const site: Site = {
     region, machines: view.machines, stocks: view.stocks, belts: view.belts, routers: view.routers, production: view.production,
     ...(view.finished ? { finished: view.finished } : {}),
+    ...(view.pipes ? { pipes: view.pipes } : {}),
+    ...(view.burners ? { burners: view.burners } : {}),
     floors: view.floors, parcels: view.parcels, cables: view.cables, energy: view.energy,
   };
   const shared: World = { ...view };
   delete (shared as { region?: RegionId }).region;
   delete (shared as { finished?: World['finished'] }).finished;
+  delete (shared as { pipes?: World['pipes'] }).pipes;
+  delete (shared as { burners?: World['burners'] }).burners;
   return {
     ...shared,
     tick: world.tick,
     machines: world.machines, stocks: world.stocks, belts: world.belts, routers: world.routers, production: world.production,
     ...(world.finished ? { finished: world.finished } : {}),
+    ...(world.pipes ? { pipes: world.pipes } : {}),
+    ...(world.burners ? { burners: world.burners } : {}),
     floors: world.floors, parcels: world.parcels, cables: world.cables, energy: world.energy,
     sites: world.sites.map(candidate => candidate.region === region ? site : candidate),
   };

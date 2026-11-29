@@ -43,7 +43,7 @@ export function ShopPanel({ world, controls, onClose }: { world: World; controls
   const [chosenDock, setDock] = useState<number | null>(null);
   const dock = docks.find(candidate => candidate.id === chosenDock) ?? docks[0];
   const [category, setCategory] = useState<ItemCategory | 'all'>('all');
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   const lines = cartLines(cart);
   const lots = lines.reduce((total, line) => total + line.lots, 0);
   const regional = regionalMaterialPercent(world);

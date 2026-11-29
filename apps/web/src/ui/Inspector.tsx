@@ -677,7 +677,7 @@ function RestockForm({ controls, world, dock }: { controls: WorkshopControls; wo
   const keeper = operatorOf(world.staff, dock.id);
   const storekeepers = world.staff.employees.filter(employee => employee.role === 'storekeeper');
   const chosen = dock.restock ?? [];
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   const lots = dock.restockLots ?? 1;
   const max = RECEIVING_LEVELS[dock.level ?? 1].restockItems;
   const toggle = (item: ItemType) => controls.setRestock(dock.id, chosen.includes(item) ? chosen.filter(other => other !== item) : [...chosen, item], lots);
@@ -731,7 +731,7 @@ function RestockForm({ controls, world, dock }: { controls: WorkshopControls; wo
 function OrderForm({ controls, world, dock }: { controls: WorkshopControls; world: World; dock: Machine }) {
   const [item, setItem] = useState<ItemType>(ITEM_TYPES[0]);
   const [supplier, setSupplier] = useState<SupplierId>('express');
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   const pending = world.deliveries.filter(delivery => delivery.dockId === dock.id);
   const error = checkOrder(world, dock.id, item, supplier);
   const { t, money } = useI18n();

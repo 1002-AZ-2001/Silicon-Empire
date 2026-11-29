@@ -1,8 +1,9 @@
-import { CALENDAR, CLOCK, clockPowerPercent, ENERGY, LEVELS, PLOTS, PLOT_EFFECTS, POWER, POWER_SOURCES, POWER_USE_KW, STORAGE_UNITS, UTILITY_UPGRADES, WEAR } from '@silicon-empire/game-data';
+import { CALENDAR, CLOCK, clockPowerPercent, ENERGY, LEVELS, PLOTS, PLOT_EFFECTS, POWER, POWER_PLANTS, POWER_SOURCES, POWER_USE_KW, STORAGE_UNITS, UTILITY_UPGRADES, WEAR } from '@silicon-empire/game-data';
 import type { Recipe, SkillLevel } from '@silicon-empire/game-data';
 import { tilesOf } from './rooms';
 import { developerPercent } from './company';
 import { batchTicks } from './staff';
+import { isPlant, plantKw } from './plants';
 import type { Machine, World } from './world';
 
 export interface PowerNetwork {
@@ -56,11 +57,16 @@ export function powerUse(machine: Machine): number {
 interface Topology {
   /** Network index of each machine touching a cable. */
   readonly machineNetwork: ReadonlyMap<number, number>;
-  readonly networks: readonly { readonly fixed: number; readonly grid: number; readonly generators: number; readonly solarPeak: number; readonly demand: number; readonly storages: readonly number[] }[];
+  readonly networks: readonly {
+    readonly fixed: number; readonly grid: number; readonly generators: number; readonly solarPeak: number; readonly demand: number;
+    readonly storages: readonly number[];
+    /** Power plants and geothermal plants, whose output changes from tick to tick (v0.31.0). */
+    readonly plants: readonly number[];
+  }[];
 }
 
 const topologies = new WeakMap<readonly Machine[], { cables: readonly number[]; cut: boolean; topology: Topology }>();
-const balances = new WeakMap<Topology, { tick: number; energy: World['energy']; map: PowerMap }>();
+const balances = new WeakMap<Topology, { tick: number; energy: World['energy']; burners: World['burners']; map: PowerMap }>();
 
 /**
  * Cables form networks of orthogonally adjacent tiles. A machine joins every network with a cable on
@@ -68,15 +74,26 @@ const balances = new WeakMap<Topology, { tick: number; energy: World['energy']; 
  * the bill is unpaid. The sun sets what solar panels give; batteries cover what the sources lack (a UPS
  * only while the grid is cut); an open breaker leaves the whole layout without power.
  */
-export function powerOf(world: Pick<World, 'machines' | 'cables' | 'columns' | 'rows' | 'utilities' | 'tick' | 'energy'>): PowerMap {
+export function powerOf(world: Pick<World, 'machines' | 'cables' | 'columns' | 'rows' | 'utilities' | 'tick' | 'energy' | 'burners'>): PowerMap {
   const topology = topologyOf(world);
   const cached = balances.get(topology);
-  if (cached && cached.tick === world.tick && cached.energy === world.energy) return cached.map;
+  if (cached && cached.tick === world.tick && cached.energy === world.energy && cached.burners === world.burners) return cached.map;
+  const byId = new Map(world.machines.map(machine => [machine.id, machine]));
   const sun = solarPercent(world.tick);
   const tripped = world.energy.trippedUntil > world.tick;
   const networks = topology.networks.map(network => {
     const solarKw = Math.floor(network.solarPeak * sun / 100);
-    const supply = network.fixed + solarKw;
+    // Burning plants add their output; a running fusion reactor then raises the whole supply.
+    let plantKwTotal = 0;
+    let boost = 0;
+    for (const id of network.plants) {
+      const machine = byId.get(id);
+      if (!machine) continue;
+      const kw = plantKw(world, machine);
+      plantKwTotal += kw;
+      if (kw > 0) boost = Math.max(boost, POWER_PLANTS[machine.type]?.gridBoostPercent ?? 0);
+    }
+    const supply = Math.floor((network.fixed + solarKw + plantKwTotal) * (100 + boost) / 100);
     let missing = Math.max(0, network.demand - supply);
     const dischargeKw = new Map<number, number>();
     let storedKwh = 0;
@@ -103,7 +120,7 @@ export function powerOf(world: Pick<World, 'machines' | 'cables' | 'columns' | '
     } satisfies PowerNetwork;
   });
   const map = { networks, machineNetwork: topology.machineNetwork };
-  balances.set(topology, { tick: world.tick, energy: world.energy, map });
+  balances.set(topology, { tick: world.tick, energy: world.energy, burners: world.burners, map });
   return map;
 }
 
@@ -134,7 +151,7 @@ function topologyOf(world: Pick<World, 'machines' | 'cables' | 'columns' | 'rows
   }
   const touched = new Map<number, number>();
   for (const machine of world.machines) {
-    if (!POWER_USE_KW[machine.type] && !POWER_SOURCES[machine.type] && !STORAGE_UNITS[machine.type]) continue;
+    if (!POWER_USE_KW[machine.type] && !POWER_SOURCES[machine.type] && !STORAGE_UNITS[machine.type] && !isPlant(machine)) continue;
     const cables = new Set<number>();
     for (const tile of tilesOf(machine, columns)) {
       const x = tile % columns;
@@ -149,7 +166,7 @@ function topologyOf(world: Pick<World, 'machines' | 'cables' | 'columns' | 'rows
     touched.set(machine.id, first);
   }
   const roots = new Map<number, number>();
-  const totals: { fixed: number; demand: number; grid: number; generators: number; solarPeak: number; storages: number[] }[] = [];
+  const totals: { fixed: number; demand: number; grid: number; generators: number; solarPeak: number; storages: number[]; plants: number[] }[] = [];
   const machineNetwork = new Map<number, number>();
   for (const machine of world.machines) {
     const cable = touched.get(machine.id);
@@ -159,7 +176,7 @@ function topologyOf(world: Pick<World, 'machines' | 'cables' | 'columns' | 'rows
     if (index === undefined) {
       index = totals.length;
       roots.set(root, index);
-      totals.push({ fixed: 0, demand: 0, grid: 0, generators: 0, solarPeak: 0, storages: [] });
+      totals.push({ fixed: 0, demand: 0, grid: 0, generators: 0, solarPeak: 0, storages: [], plants: [] });
     }
     machineNetwork.set(machine.id, index);
     const total = totals[index] as (typeof totals)[number];
@@ -172,6 +189,7 @@ function topologyOf(world: Pick<World, 'machines' | 'cables' | 'columns' | 'rows
       else total.generators += 1;
     }
     if (STORAGE_UNITS[machine.type]) total.storages.push(machine.id);
+    if (isPlant(machine)) total.plants.push(machine.id);
     total.demand += powerUse(machine);
   }
   const topology = { networks: totals, machineNetwork };

@@ -1,5 +1,5 @@
 import {
-  CLOCK, EXTRACTION, ITEM_TYPES, LEVELS, ORES, POWER_USE_KW, PRODUCT_MODELS, clockPowerPercent, isComponentMachine,
+  CLOCK, EXTRACTION, ITEM_TYPES, LEVELS, ORES, POWER_USE_KW, PRODUCT_MODELS, clockPowerPercent, isComponentMachine, isRecipeMachine, recipesOf,
   perMinute, recipeOf,
 } from '@silicon-empire/game-data';
 import type { ComponentMachine, ItemType, MachineLevel, MachineType, ProductModel, Recipe } from '@silicon-empire/game-data';
@@ -14,6 +14,8 @@ export interface Producer {
   readonly model?: ProductModel;
   readonly alternate: boolean;
   readonly recipe: Recipe;
+  /** Recipe machines: the recipe to choose. */
+  readonly recipeId?: string;
 }
 
 /** One line of a plan: machines of one kind making one item. */
@@ -66,6 +68,9 @@ export function producersOf(world: World, options: PlanOptions = {}): ReadonlyMa
       const alternate = (options.alternates ?? []).includes(type) && alternateUnlocked(world.progress, world.research, type);
       const recipe = recipeOf(type, undefined, null, era, chips, undefined, alternate);
       if (recipe) add({ type, alternate, recipe });
+    } else if (isRecipeMachine(type)) {
+      // Every recipe of a recipe machine, each one a way to make its output.
+      for (const [recipeId, recipe] of Object.entries(recipesOf(type))) add({ type, alternate: false, recipe, recipeId });
     } else {
       for (const model of PRODUCT_MODELS) {
         if (!modelUnlocked(world.progress, model) || (model === 'custom' && !world.design)) continue;
@@ -94,7 +99,7 @@ function machineKw(type: MachineType, level: MachineLevel, clock: number): numbe
  */
 export function planProduction(world: World, item: ItemType, rate: number, options: PlanOptions = {}): Plan {
   const producers = producersOf(world, options);
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   const make = new Set(options.make ?? []);
   const level = options.level ?? 1;
   const needs = new Map<ItemType, number>();

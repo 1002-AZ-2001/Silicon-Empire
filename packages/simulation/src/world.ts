@@ -1,6 +1,6 @@
 import {
   CALENDAR, CAMPAIGN_SIZES, CAREER, CUSTOM_ITEMS, MARKETING, MARKET_IDS, campaignCost, reputationPercent, HOUSE_CHIPS, REGIONS, FLOOR_COST_CENTS, LOANS, SPECIALTIES, TECHNOLOGIES, FLOOR_TYPES, ITEMS, ITEM_TYPES, LAND, MACHINES, MAX_LINE_LENGTH, POWER, PURCHASE, STAFF, SUPPLIERS, UPGRADE_COSTS, WEAR,
-  BUYBACK_PERCENT, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
+  BUYBACK_PERCENT, CONTRACTS, DEPOSIT_MACHINES, PIPES, isRecipeMachine, recipesOf, RECEIVING_LEVELS, RESTOCK_MAX_LOTS, CLOCK, SMART_ITEMS_PER_OUTPUT, SMART_MODES, isClockable, isComponentMachine, maxClock, ELEVATED, PLOTS, PLOT_EFFECTS, plotBudget, UTILITY_LEVELS, WORKSHOP, designParts, designPower, isBelt, isConveyor, isLineType, isLowBuilding, isRamp, marketOfModel, obsolescence, pcDesignSchema, recipeOf, saleOffer,
 } from '@silicon-empire/game-data';
 import type {
   Direction, EraId, FloorType, HouseChip, RegionId, ItemType, StartYear, LineType, LoanId, MachineType, Specialty, TechId, UpgradeLevel, MilestoneId, PcDesign, ProductModel, PublishedDesign, ProjectId,
@@ -20,6 +20,8 @@ import type { Floors } from './rooms';
 import { regionOpen, validSubsidiarySettings } from './abroad';
 import { HOME_ONLY_MACHINES, SITE_LAYOUT_KEYS, allMachines, createSite, layoutAt, regionalMaterialPercent, siteOf, siteView, withSite } from './sites';
 import { NO_TRANSFERS, validRoute } from './transfers';
+import { NO_CONTRACTS, abandonPenalty, currentMission, refreshContracts } from './contracts';
+import type { Contract, ContractAssignment, ContractState } from './contracts';
 import type { Place, Route, TransferState } from './transfers';
 import type { Site } from './sites';
 import type { Subsidiary } from './abroad';
@@ -86,6 +88,8 @@ export interface Machine extends Placement {
   /** Production machines and extractors: clock speed in percent (absent: 100) and cadence modules installed. */
   readonly clock?: number;
   readonly modules?: number;
+  /** Recipe machines: the recipe chosen (v0.31.0); absent means the first one. */
+  readonly recipeId?: string;
   /** Component machines and refiners: runs its unlocked alternative recipe. */
   readonly alternate?: true;
   /** Production machines upgraded after research or licences run their batches faster. Absent means Mk1. */
@@ -96,6 +100,8 @@ export interface Machine extends Placement {
   readonly restockLots?: number;
   /** Receiving docks: item reserved to each output port, in port order; null leaves a port free. */
   readonly outputFilters?: readonly (ItemType | null)[];
+  /** Shipping docks of the home workshop: the contract or the mission they fill (v0.31.0). */
+  readonly contract?: ContractAssignment;
   /** Shipping docks: sends what it gathers to a receiving dock of another site. */
   readonly route?: Route;
 }
@@ -185,6 +191,10 @@ export interface World {
   readonly utilities: Utilities;
   /** Tiles with a cable, in ascending order. Cables lie under buildings and conveyors. */
   readonly cables: readonly number[];
+  /** Tiles with a pipe, in ascending order (v0.31.0); absent when none. Pipes lie under buildings. */
+  readonly pipes?: readonly number[];
+  /** Power plants burning their fuel: ticks left by plant id (v0.31.0); absent when none burns. */
+  readonly burners?: Readonly<Record<string, number>>;
   /** Battery charges and breaker of this layout. */
   readonly energy: EnergyState;
   /** Plot bought at the start (v0.26.0); absent means the old workshop plot. */
@@ -198,6 +208,8 @@ export interface World {
   readonly sites: readonly Site[];
   /** Goods on their way between the company's sites. */
   readonly transfers: TransferState;
+  /** Contracts board, accepted orders and missions (v0.31.0). */
+  readonly contracts: ContractState;
   /** Set only on the view of a site (`siteView`): the region whose layout this world shows. */
   readonly region?: RegionId;
 }
@@ -215,6 +227,8 @@ export type Command =
   | { readonly kind: 'buy-parcel'; readonly parcel: number }
   | { readonly kind: 'lay-cable'; readonly tiles: readonly Tile[] }
   | { readonly kind: 'remove-cable'; readonly tiles: readonly Tile[] }
+  | { readonly kind: 'lay-pipe'; readonly tiles: readonly Tile[] }
+  | { readonly kind: 'remove-pipe'; readonly tiles: readonly Tile[] }
   | { readonly kind: 'repair'; readonly id: number }
   | { readonly kind: 'set-restock'; readonly id: number; readonly items: readonly ItemType[]; readonly lots?: number }
   | { readonly kind: 'set-output-filter'; readonly id: number; readonly port: number; readonly item: ItemType | null }
@@ -244,9 +258,13 @@ export type Command =
   | { readonly kind: 'set-clock'; readonly id: number; readonly clock: number }
   | { readonly kind: 'set-modules'; readonly id: number; readonly modules: number }
   | { readonly kind: 'set-recipe'; readonly id: number; readonly alternate: boolean }
+  | { readonly kind: 'choose-recipe'; readonly id: number; readonly recipe: string }
   /** Takes units out of a machine's input buffer: to a dock or storage of the site with room, or sold back. */
   | { readonly kind: 'take-out'; readonly id: number; readonly item: ItemType; readonly count: number; readonly mode: 'recover' | 'sell' }
   | { readonly kind: 'choose-alternate'; readonly machine: ComponentMachine }
+  | { readonly kind: 'accept-contract'; readonly offer: number }
+  | { readonly kind: 'abandon-contract'; readonly contract: number }
+  | { readonly kind: 'assign-contract'; readonly id: number; readonly contract: ContractAssignment | null }
   | { readonly kind: 'rotate'; readonly id: number }
   | { readonly kind: 'demolish'; readonly id: number }
   | { readonly kind: 'demolish-many'; readonly ids: readonly number[] }
@@ -259,8 +277,8 @@ export type Command =
 
 /** Commands that change the layout of one site: the same as at the home workshop. */
 export const SITE_COMMAND_KINDS = [
-  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'repair', 'set-restock', 'set-output-filter', 'configure', 'set-priority', 'set-rules',
-  'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'take-out', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
+  'build', 'build-line', 'paint-floor', 'buy-parcel', 'lay-cable', 'remove-cable', 'lay-pipe', 'remove-pipe', 'repair', 'set-restock', 'set-output-filter', 'configure', 'set-priority', 'set-rules',
+  'set-product-model', 'set-clock', 'set-modules', 'set-recipe', 'choose-recipe', 'take-out', 'rotate', 'demolish', 'demolish-many', 'move', 'order', 'purchase', 'upgrade',
 ] as const;
 export type SiteCommand = Extract<Command, { readonly kind: (typeof SITE_COMMAND_KINDS)[number] }>;
 
@@ -281,7 +299,7 @@ export type CommandError = BuildError | OrderError | ModelError | SaleError | De
   'missing-machine' | 'not-a-splitter' | 'milestone-unavailable' | 'deliveries-pending' |
   'research-unavailable' | 'not-upgradable' | 'missing-candidate' | 'missing-employee' | 'staff-full' | 'not-staffed' |
   'parcel-unavailable' | 'not-career' | 'specialty-chosen' | 'loan-unavailable' | 'tech-unavailable' | 'bankrupt' | 'era-unavailable' | 'region-unavailable' | 'subsidiary-invalid' |
-  'not-worn' | 'campaign-running' | 'not-clockable' | 'invalid-clock' | 'recipe-locked' | 'not-offered' | 'nothing-to-take' | 'no-room' | 'not-refundable' | 'invalid-rules';
+  'not-worn' | 'campaign-running' | 'not-clockable' | 'invalid-clock' | 'recipe-locked' | 'not-offered' | 'nothing-to-take' | 'no-room' | 'not-refundable' | 'invalid-rules' | 'contract-unavailable';
 
 export type CommandResult =
   | { readonly ok: true; readonly world: World; readonly machine: Machine | null }
@@ -324,7 +342,7 @@ export function createWorld(
 ): World {
   // The plot budget pays for the chosen plot: the old workshop plot leaves the usual capital.
   const land = plot ? plotBudget(mode === 'career') - PLOTS[plot].priceCents : 0;
-  return {
+  const world: World = {
     ...(plot ? { plot } : {}),
     columns: WORKSHOP.columns,
     rows: WORKSHOP.rows,
@@ -353,7 +371,10 @@ export function createWorld(
     ledger: EMPTY_LEDGER,
     sites: [],
     transfers: NO_TRANSFERS,
+    contracts: NO_CONTRACTS,
   };
+  // The first contracts board is on offer from the start.
+  return { ...world, contracts: refreshContracts(world, NO_CONTRACTS, 0) };
 }
 
 /** Buildings available now: unlocked by milestones or by research. */
@@ -434,9 +455,9 @@ export function checkMove(world: World, machine: Machine, placement: Placement):
   if (!ROTATIONS.includes(placement.rotation) || !Number.isInteger(placement.x) || !Number.isInteger(placement.y)) return 'out-of-bounds';
   if (world.production[machine.id]?.batch) return 'production-busy';
   if (world.deliveries.some(delivery => delivery.dockId === machine.id)) return 'deliveries-pending';
-  // An extractor only moves onto another deposit, carrying no ore of the old one.
-  if (machine.type === 'extractor' && (!depositAt(world, placement) || world.production[machine.id])) {
-    return depositAt(world, placement) ? 'production-busy' : 'no-deposit';
+  // A building that works a deposit only moves onto another deposit of its kind, carrying nothing of the old one.
+  if (DEPOSIT_MACHINES[machine.type] && (!depositFor(world, machine.type, placement) || world.production[machine.id])) {
+    return depositFor(world, machine.type, placement) ? 'production-busy' : 'no-deposit';
   }
   return checkFootprint(world, placement, machine.id);
 }
@@ -453,6 +474,19 @@ export function depositsOf(world: Pick<World, 'plot' | 'region'>): readonly Depo
   return world.region ? [] : PLOTS[world.plot ?? 'workshop'].deposits;
 }
 
+/** Deposit of a kind `type` works, anchored at a tile. */
+export function depositFor(world: Pick<World, 'plot' | 'region'>, type: MachineType, tile: Tile): Deposit | undefined {
+  const deposit = depositAt(world, tile);
+  return deposit && DEPOSIT_MACHINES[type]?.includes(deposit.ore) ? deposit : undefined;
+}
+
+/** Fields a building takes from its deposit: the ore of an extractor, the purity of every deposit building. */
+export function depositFields(world: Pick<World, 'plot' | 'region'>, type: MachineType, tile: Tile): { ore?: OreType; purity?: Purity } {
+  const deposit = depositFor(world, type, tile);
+  if (!deposit) return {};
+  return type === 'extractor' ? { ore: deposit.ore as OreType, purity: deposit.purity } : { purity: deposit.purity };
+}
+
 /** Deposit anchored at a tile, where an extractor can stand. */
 export function depositAt(world: Pick<World, 'plot' | 'region'>, tile: Tile): Deposit | undefined {
   return depositsOf(world).find(deposit => deposit.x === tile.x && deposit.y === tile.y);
@@ -466,7 +500,7 @@ export function checkBuild(world: World, placement: Placement): BuildError | nul
     const cleared = applyCommand(world, { kind: 'demolish-many', ids: replaced.map(machine => machine.id) });
     return cleared.ok ? checkBuild(cleared.world, placement) : 'occupied';
   }
-  if (placement.type === 'extractor' && !depositAt(world, placement)) return 'no-deposit';
+  if (DEPOSIT_MACHINES[placement.type] && !depositFor(world, placement.type, placement)) return 'no-deposit';
   const elevatedError = checkElevated(world, placement);
   if (elevatedError) return elevatedError;
   if (placement.type === 'headquarters' && world.machines.some(machine => machine.type === 'headquarters')) return 'unique';
@@ -644,6 +678,36 @@ export function checkCables(world: World, tiles: readonly Tile[], laying = true)
   return null;
 }
 
+/** Pipe tiles a stroke adds (laying) or removes, in stroke order, without repeats. */
+export function pipeChanges(world: World, tiles: readonly Tile[], laying: boolean): number[] {
+  const pipes = world.pipes ?? [];
+  const changed: number[] = [];
+  for (const tile of tiles) {
+    const index = tile.y * world.columns + tile.x;
+    if (!changed.includes(index) && pipes.includes(index) !== laying) changed.push(index);
+  }
+  return changed;
+}
+
+export function pipeCost(world: World, tiles: readonly Tile[]): number {
+  return pipeChanges(world, tiles, true).length * PIPES.costCents;
+}
+
+/** Pipes are laid like cables: on owned land, once pipes are unlocked. */
+export function checkPipes(world: World, tiles: readonly Tile[], laying = true): BuildError | null {
+  if (laying && !pipesUnlocked(world)) return 'locked';
+  const reason = checkCables(world, tiles, false);
+  if (reason) return reason;
+  if (!laying) return null;
+  if (tiles.some(tile => !ownsTile(world, tile))) return 'not-owned';
+  return world.capitalCents < pipeCost(world, tiles) ? 'insufficient-funds' : null;
+}
+
+/** Pipes come with the first fluid building that can be built. */
+export function pipesUnlocked(world: Pick<World, 'progress' | 'research'>): boolean {
+  return (['water-pump', 'oil-pump', 'well-extractor', 'fluid-tank'] as const).some(type => machineUnlocked(world, type));
+}
+
 /** Buying land opens at a milestone in progression; the parcel must be next to the owned land. */
 export function landUnlocked(progress: Progress): boolean {
   return progress.sandbox || progress.career !== undefined || progress.completed.includes(LAND.requiredFrom);
@@ -725,7 +789,7 @@ export function checkPurchase(world: World, id: number, lines: readonly Purchase
   if (!dock) return 'missing-machine';
   if (dock.type !== 'receiving') return 'not-a-dock';
   if (lines.length === 0) return 'empty-order';
-  const orderable = orderableItems(world.progress);
+  const orderable = orderableItems(world.progress, world.research);
   let lots = 0;
   for (const line of lines) {
     if (!Number.isSafeInteger(line.lots) || line.lots < 1 || line.lots > PURCHASE.maxLots ||
@@ -1024,7 +1088,12 @@ export function applyCommand(world: World, command: Command): CommandResult {
     if (error) return { ok: false, reason: error };
     const update = (machines: readonly Machine[]) => machines.map(machine => {
       if (machine.id !== command.id) return machine;
-      if (command.route) return { ...machine, route: command.route };
+      if (command.route) {
+        // A routed dock no longer fills a contract.
+        const routed: Machine = { ...machine, route: command.route };
+        delete (routed as { contract?: ContractAssignment }).contract;
+        return routed;
+      }
       const rest: Machine = { ...machine };
       delete (rest as { route?: Route }).route;
       return rest;
@@ -1055,7 +1124,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
     const power = designPower(parsed.data);
     if (power.required > power.available) return { ok: false, reason: 'design-power' };
     const requirements = designParts(parsed.data);
-    const orderable = orderableItems(world.progress);
+    const orderable = orderableItems(world.progress, world.research);
     if (ITEM_TYPES.some(item => requirements[item] && !orderable.has(item))) return { ok: false, reason: 'locked' };
     if (world.sales.active?.terms.model === 'custom' || world.machines.some(machine => {
       const contents = contentsOf(world, machine.id);
@@ -1151,6 +1220,35 @@ export function applyCommand(world: World, command: Command): CommandResult {
     return { ok: true, machine: null, world: { ...world, staff: { ...staff, employees } } };
   }
 
+  if (command.kind === 'accept-contract') {
+    const { contracts } = world;
+    const offer = contracts.offers.find(candidate => candidate.id === command.offer);
+    if (!offer || contracts.active.length >= CONTRACTS.maxActive) return { ok: false, reason: 'contract-unavailable' };
+    const contract: Contract = {
+      id: offer.id, item: offer.item, units: offer.units, delivered: 0, rewardCents: offer.rewardCents,
+      dueTick: world.tick + offer.months * CONTRACTS.refreshTicks,
+    };
+    return {
+      ok: true, machine: null,
+      world: { ...world, contracts: { ...contracts, offers: contracts.offers.filter(candidate => candidate !== offer), active: [...contracts.active, contract] } },
+    };
+  }
+
+  if (command.kind === 'abandon-contract') {
+    const { contracts } = world;
+    const contract = contracts.active.find(candidate => candidate.id === command.contract);
+    if (!contract) return { ok: false, reason: 'contract-unavailable' };
+    const penalty = abandonPenalty(contract);
+    if (world.capitalCents < penalty) return { ok: false, reason: 'insufficient-funds' };
+    return {
+      ok: true, machine: null,
+      world: {
+        ...world, capitalCents: world.capitalCents - penalty,
+        contracts: { ...contracts, active: contracts.active.filter(candidate => candidate !== contract), penaltyCents: contracts.penaltyCents + penalty },
+      },
+    };
+  }
+
   if (command.kind === 'choose-alternate') {
     const { research } = world;
     if (!research.offer.includes(command.machine)) return { ok: false, reason: 'not-offered' };
@@ -1210,6 +1308,20 @@ export function applyCommand(world: World, command: Command): CommandResult {
       ok: true, machine: null,
       world: { ...world, cables, capitalCents: world.capitalCents - (laying ? changed.length * POWER.cableCostCents : 0) },
     };
+  }
+
+  if (command.kind === 'lay-pipe' || command.kind === 'remove-pipe') {
+    const laying = command.kind === 'lay-pipe';
+    const reason = checkPipes(world, command.tiles, laying);
+    if (reason) return { ok: false, reason };
+    const changed = pipeChanges(world, command.tiles, laying);
+    if (changed.length === 0) return { ok: true, world, machine: null };
+    const pipes = laying
+      ? [...world.pipes ?? [], ...changed].sort((a, b) => a - b)
+      : (world.pipes ?? []).filter(tile => !changed.includes(tile));
+    const next: World = { ...world, pipes, capitalCents: world.capitalCents - (laying ? changed.length * PIPES.costCents : 0) };
+    if (pipes.length === 0) delete (next as { pipes?: readonly number[] }).pipes;
+    return { ok: true, machine: null, world: next };
   }
 
   if (command.kind === 'repair') {
@@ -1315,10 +1427,9 @@ export function applyCommand(world: World, command: Command): CommandResult {
       return cleared.ok ? applyCommand(cleared.world, command) : cleared;
     }
     const { type, rotation, x, y } = command;
-    const deposit = type === 'extractor' ? depositAt(world, command) : undefined;
     const machine: Machine = {
       type, rotation, x, y, id: world.nextMachineId, paidCents: buildCost(command), ...(command.elevated ? { elevated: true } : {}),
-      ...(deposit ? { ore: deposit.ore, purity: deposit.purity } : {}),
+      ...depositFields(world, type, command),
     };
     return {
       ok: true,
@@ -1350,8 +1461,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
   if (command.kind === 'move') {
     const reason = checkMove(world, machine, { type: machine.type, x: command.x, y: command.y, rotation: command.rotation, elevated: machine.elevated });
     if (reason) return { ok: false, reason };
-    const deposit = machine.type === 'extractor' ? depositAt(world, command) : undefined;
-    const moved = { ...machine, x: command.x, y: command.y, rotation: command.rotation, ...(deposit ? { ore: deposit.ore, purity: deposit.purity } : {}) };
+    const moved: Machine = { ...machine, x: command.x, y: command.y, rotation: command.rotation, ...depositFields(world, machine.type, command) };
     return { ok: true, world: { ...world, machines: world.machines.map(candidate => candidate.id === machine.id ? moved : candidate) }, machine: moved };
   }
 
@@ -1392,6 +1502,19 @@ export function applyCommand(world: World, command: Command): CommandResult {
     return { ok: true, machine: configured, world: { ...replaceMachine(world, configured), capitalCents: world.capitalCents - price } };
   }
 
+  if (command.kind === 'choose-recipe') {
+    if (!isRecipeMachine(machine.type) || !(command.recipe in recipesOf(machine.type))) return { ok: false, reason: 'not-a-producer' };
+    const first = Object.keys(recipesOf(machine.type))[0];
+    if ((machine.recipeId ?? first) === command.recipe) return { ok: true, world, machine };
+    // Like a model switch: no batch running, and a stock the new recipe can take.
+    if (world.production[machine.id]) return { ok: false, reason: 'production-busy' };
+    const recipe = recipesOf(machine.type)[command.recipe]!;
+    if (!fitsInputStock(recipe, world.stocks[machine.id] ?? {}, machine.level)) return { ok: false, reason: 'incompatible-inputs' };
+    const configured: Machine = { ...machine, recipeId: command.recipe };
+    if (command.recipe === first) delete (configured as { recipeId?: string }).recipeId;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
+  }
+
   if (command.kind === 'set-recipe') {
     if (!isComponentMachine(machine.type)) return { ok: false, reason: 'not-a-producer' };
     if (command.alternate && !alternateUnlocked(world.progress, world.research, machine.type)) return { ok: false, reason: 'recipe-locked' };
@@ -1412,6 +1535,18 @@ export function applyCommand(world: World, command: Command): CommandResult {
     const configured: Machine = { ...machine, rules: [left!, front!, right!] };
     // The default rules (any unit on every output) need no field.
     if (command.rules.every(rule => rule.mode === 'any')) delete (configured as { rules?: Machine['rules'] }).rules;
+    return { ok: true, machine: configured, world: replaceMachine(world, configured) };
+  }
+
+  if (command.kind === 'assign-contract') {
+    // Contracts are filled from the home workshop, by a shipping dock without a route.
+    if (machine.type !== 'shipping' || world.region || machine.route) return { ok: false, reason: 'not-a-dock' };
+    if (command.contract !== null && command.contract !== 'mission' && !world.contracts.active.some(contract => contract.id === command.contract)) {
+      return { ok: false, reason: 'contract-unavailable' };
+    }
+    if (command.contract === 'mission' && !currentMission(world.progress, world.contracts)) return { ok: false, reason: 'contract-unavailable' };
+    const configured: Machine = command.contract === null ? { ...machine } : { ...machine, contract: command.contract };
+    if (command.contract === null) delete (configured as { contract?: ContractAssignment }).contract;
     return { ok: true, machine: configured, world: replaceMachine(world, configured) };
   }
 
@@ -1439,7 +1574,7 @@ export function applyCommand(world: World, command: Command): CommandResult {
 
   if (command.kind === 'set-restock') {
     if (machine.type !== 'receiving') return { ok: false, reason: 'not-a-dock' };
-    const orderable = orderableItems(world.progress);
+    const orderable = orderableItems(world.progress, world.research);
     const lots = command.lots ?? machine.restockLots ?? 1;
     if (command.items.length > RECEIVING_LEVELS[machine.level ?? 1].restockItems || new Set(command.items).size !== command.items.length ||
       command.items.some(item => !orderable.has(item)) || !Number.isInteger(lots) || lots < 1 || lots > RESTOCK_MAX_LOTS) {
@@ -1587,7 +1722,7 @@ export function sameContents(a: World, b: World): boolean {
     return other && site.region === other.region && SITE_LAYOUT_KEYS.every(key => site[key] === other[key]);
   });
   return sameSites && SITE_LAYOUT_KEYS.every(key => a[key] === b[key]) &&
-    a.progress === b.progress && a.research === b.research && a.transfers === b.transfers &&
+    a.progress === b.progress && a.research === b.research && a.transfers === b.transfers && a.contracts === b.contracts &&
     a.ledger === b.ledger && a.sales === b.sales && a.design === b.design && a.deliveries === b.deliveries &&
     a.staff.employees === b.staff.employees && a.staff.paidCents === b.staff.paidCents &&
     a.wear === b.wear && a.utilities === b.utilities && a.company === b.company &&
