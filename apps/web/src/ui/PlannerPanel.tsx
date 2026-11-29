@@ -1,17 +1,73 @@
-import { ITEM_TYPES } from '@silicon-empire/game-data';
-import { alternateUnlocked, factoryBalance, machineRecipe, orderableItems, planProduction, producersOf } from '@silicon-empire/simulation';
-import { useState } from 'react';
+import { ITEM_TYPES, TICKS_PER_MINUTE, TIME } from '@silicon-empire/game-data';
+import { alternateUnlocked, diagnoseProduction, factoryBalance, orderableItems, planProduction, producersOf } from '@silicon-empire/simulation';
+import { useRef, useState } from 'react';
 import { ITEM_ART } from '../art/items';
 import { useI18n } from '../i18n';
 import { Dialog } from './shared';
-import type { ComponentMachine, ItemType, MachineLevel } from '@silicon-empire/game-data';
-import type { World } from '@silicon-empire/simulation';
+import type { ComponentMachine, ItemType, MachineLevel, RegionId } from '@silicon-empire/game-data';
+import type { Inventory, World } from '@silicon-empire/simulation';
 import type { WorkshopControls } from '../game/controls';
 
 const LEVELS: readonly MachineLevel[] = [1, 2, 3];
 
+/** Finished units of every layout at one tick. */
+export interface OutputSample {
+  readonly tick: number;
+  readonly counts: Partial<Record<RegionId | 'home', Inventory>>;
+}
+
+/** Samples the finished units once per simulated second, even with the planner closed, and keeps a minute. */
+export function useProductionSample(company: World): OutputSample | undefined {
+  const samples = useRef<OutputSample[]>([]).current;
+  const last = samples.at(-1);
+  if (last && company.tick < last.tick) samples.length = 0;
+  if (!last || company.tick - last.tick >= TIME.ticksPerSecond) {
+    const counts: OutputSample['counts'] = { home: company.finished };
+    for (const site of company.sites) counts[site.region] = site.finished;
+    samples.push({ tick: company.tick, counts });
+    while (samples.length > 1 && (samples[0]?.tick ?? 0) < company.tick - TICKS_PER_MINUTE) samples.shift();
+  }
+  return samples[0];
+}
+
+/** Units of an item finished per minute on the layout shown since the oldest sample, null under a second. */
+function observedRate(world: World, start: OutputSample | undefined, item: ItemType): number | null {
+  if (!start || world.tick - start.tick < TIME.ticksPerSecond) return null;
+  const before = start.counts[world.region ?? 'home']?.[item] ?? 0;
+  const after = world.finished?.[item] ?? 0;
+  return (after - before) * TICKS_PER_MINUTE / (world.tick - start.tick);
+}
+
+type Issue = NonNullable<ReturnType<typeof diagnoseProduction>['issue']>;
+
+/** The machine that stops a product on the layout shown, and the one upstream that fails to feed it. */
+function Diagnosis({ world, item, controls, onClose }: { world: World; item: ItemType; controls: WorkshopControls; onClose: () => void }) {
+  const { t } = useI18n();
+  const diagnosis = diagnoseProduction(world, item);
+  const renderIssue = ({ machine, reason, missing }: Issue) => (
+    <div className="planner-issue">
+      <p>
+        <strong>{t.machines[machine.type].name} · {machine.x + 1}, {machine.y + 1}</strong>
+        <span>{reason === 'low-power' ? t.planner.lowPower : t.production.status[reason]}</span>
+        {missing.length > 0 && <small>{missing.map(({ item: part, count }) => `${count} × ${t.items[part]}`).join(' · ')}</small>}
+      </p>
+      <button type="button" className="button" onClick={() => { controls.inspectMachine(machine.id); onClose(); }}>
+        {t.planner.inspect(t.machines[machine.type].name)}
+      </button>
+    </div>
+  );
+  return (
+    <section className="planner-diagnosis" aria-label={t.planner.diagnosis}>
+      <h4 className="inspector-subtitle">{t.planner.diagnosis}</h4>
+      <p className="placement-status">{t.planner.installed(diagnosis.installed)}</p>
+      {diagnosis.issue ? renderIssue(diagnosis.issue) : diagnosis.installed > 0 && <p className="placement-status">{t.planner.noIssue}</p>}
+      {diagnosis.upstream && <><h4 className="inspector-subtitle">{t.planner.upstream}</h4>{renderIssue(diagnosis.upstream)}</>}
+    </section>
+  );
+}
+
 /** Target rate in, machines, clock speeds, purchases and power out. */
-function Calculator({ world }: { world: World }) {
+function Calculator({ world, controls, onClose }: { world: World; controls: WorkshopControls; onClose: () => void }) {
   const { t, number } = useI18n();
   const producers = producersOf(world);
   const targets = ITEM_TYPES.filter(item => producers.has(item));
@@ -99,6 +155,7 @@ function Calculator({ world }: { world: World }) {
         </tbody>
       </table>
       <p className="placement-status"><strong>{t.planner.totalPower(plan.powerKw)}</strong></p>
+      <Diagnosis world={world} item={target} controls={controls} onClose={onClose} />
       {plan.purchases.length > 0 && (
         <>
           <h4 className="inspector-subtitle">{t.planner.purchases}</h4>
@@ -120,19 +177,10 @@ function Calculator({ world }: { world: World }) {
 }
 
 /** What the layout shown makes and uses per minute, nominal and measured. */
-function Balance({ world, controls }: { world: World; controls: WorkshopControls }) {
+function Balance({ world, sample }: { world: World; sample: OutputSample | undefined }) {
   const { t, number } = useI18n();
   const rows = factoryBalance(world);
   if (rows.length === 0) return <p className="placement-status">{t.planner.empty}</p>;
-  // Measured output of the machines making each item over the last minute.
-  const measured = new Map<ItemType, number | null>();
-  for (const machine of world.machines) {
-    const output = machineRecipe(world, machine)?.output;
-    if (!output) continue;
-    const rate = controls.measuredRate(machine.id);
-    const previous = measured.get(output);
-    measured.set(output, rate === null || previous === null ? null : (previous ?? 0) + rate);
-  }
   const rateText = (value: number) => number(value, 1);
   return (
     <>
@@ -150,7 +198,7 @@ function Balance({ world, controls }: { world: World; controls: WorkshopControls
         <tbody>
           {rows.map(row => {
             const net = row.produced - row.consumed;
-            const real = measured.get(row.item);
+            const real = row.produced > 0 ? observedRate(world, sample, row.item) : undefined;
             return (
               <tr key={row.item}>
                 <th scope="row"><img src={ITEM_ART[row.item]} alt="" /> {t.items[row.item]}</th>
@@ -167,7 +215,9 @@ function Balance({ world, controls }: { world: World; controls: WorkshopControls
   );
 }
 
-export function PlannerPanel({ world, controls, onClose }: { world: World; controls: WorkshopControls; onClose: () => void }) {
+export function PlannerPanel({ world, sample, controls, onClose }: {
+  world: World; sample: OutputSample | undefined; controls: WorkshopControls; onClose: () => void;
+}) {
   const { t } = useI18n();
   const [tab, setTab] = useState<'calculator' | 'balance'>('calculator');
   return (
@@ -179,7 +229,7 @@ export function PlannerPanel({ world, controls, onClose }: { world: World; contr
           </button>
         ))}
       </div>
-      {tab === 'calculator' ? <Calculator world={world} /> : <Balance world={world} controls={controls} />}
+      {tab === 'calculator' ? <Calculator world={world} controls={controls} onClose={onClose} /> : <Balance world={world} sample={sample} />}
     </Dialog>
   );
 }

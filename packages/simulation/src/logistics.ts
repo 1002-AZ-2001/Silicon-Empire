@@ -20,7 +20,7 @@ import { advanceEnergy, advanceUtilities, brokenDown, monthlyPowerBill, powerRat
 import { regionalMaterialPercent, regionalPayroll, siteView, withSite } from './sites';
 import { placeOf, transferCost, transferTicks } from './transfers';
 import { plantMorale, poolSizeOf, rejectionFor, staffRested } from './rooms';
-import { MERGER_INPUTS, ROUTER_SIDES, dockSpace, footprintOf, layersOf, machineRecipe, orderCost, scarceItems } from './world';
+import { MERGER_INPUTS, ROUTER_SIDES, dockSpace, footprintOf, layersOf, orderCost, scarceItems } from './world';
 import type { BeltItem, Ledger, Machine, Placement, ProductionState, RouterState, Tile, World } from './world';
 
 const STEPS: readonly Tile[] = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
@@ -814,7 +814,7 @@ export function productionStatus(world: World, id: number): ProductionStatus {
     return staffRequired(world.progress) && !operatorOf(world.staff, id) ? 'unstaffed' : 'starved';
   }
   if (batch.remaining > 0) return 'working';
-  const rejected = machine && machineRecipe(world, machine)?.rejection?.item;
+  const rejected = machine && recipeOf(machine.type, machine.model)?.rejection?.item;
   return batch.item === rejected ? 'reject-blocked' : 'blocked';
 }
 

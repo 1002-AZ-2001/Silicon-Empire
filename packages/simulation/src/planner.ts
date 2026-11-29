@@ -4,7 +4,7 @@ import {
 } from '@silicon-empire/game-data';
 import type { ComponentMachine, ItemType, MachineLevel, MachineType, ProductModel, Recipe } from '@silicon-empire/game-data';
 import { chipsOf, eraOf, machineRecipe, modelUnlocked, orderableItems, unlockedMachines } from './progress';
-import { alternateUnlocked } from './research';
+import { alternateUnlocked, rejectionEvery } from './research';
 import { batchTicks } from './staff';
 import type { World } from './world';
 
@@ -77,6 +77,12 @@ export function producersOf(world: World, options: PlanOptions = {}): ReadonlyMa
   return producers;
 }
 
+/** Batches per good unit: more than one when the recipe rejects a unit every `every` batches. */
+function batchesPerGood(world: World, recipe: Recipe): number {
+  const every = rejectionEvery(world.progress, world.research, recipe);
+  return every ? every / (every - 1) : 1;
+}
+
 /** kW of one machine at a level and clock speed, as `powerUse` counts it. */
 function machineKw(type: MachineType, level: MachineLevel, clock: number): number {
   return Math.ceil((POWER_USE_KW[type] ?? 0) * LEVELS[level].powerPercent * clockPowerPercent(clock) / 10_000);
@@ -101,14 +107,16 @@ export function planProduction(world: World, item: ItemType, rate: number, optio
       return;
     }
     needs.set(current, (needs.get(current) ?? 0) + amount);
-    for (const [input, count] of Object.entries(producer.recipe.inputs) as [ItemType, number][]) visit(input, amount * count, depth + 1);
+    // A quality check rejects one unit every `every` batches: more batches, so more inputs, make the good units.
+    const batches = amount * batchesPerGood(world, producer.recipe);
+    for (const [input, count] of Object.entries(producer.recipe.inputs) as [ItemType, number][]) visit(input, batches * count, depth + 1);
   };
   if (rate > 0) visit(item, rate, 0);
 
   const steps = [...needs].map(([made, need]): PlanStep => {
     const producer = producers.get(made)!;
     const ticks = Math.ceil(producer.recipe.ticks / LEVELS[level].speed);
-    const exact = need / perMinute(1, ticks);
+    const exact = need * batchesPerGood(world, producer.recipe) / perMinute(1, ticks);
     const count = Math.max(1, Math.ceil(exact - 1e-9));
     const clock = Math.min(CLOCK.base, Math.max(CLOCK.min, Math.ceil(exact / count * 100 - 1e-9)));
     return { ...producer, item: made, perMinute: need, exact, count, clock, powerKw: count * machineKw(producer.type, level, clock) };

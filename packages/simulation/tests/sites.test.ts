@@ -37,13 +37,13 @@ const atChina = (command: Extract<Command, { kind: 'at-site' }>['command']): Com
 describe('usines constructibles', () => {
   it('enregistre le réglage et les produits terminés sur le seul site concerné', () => {
     const built = run(withChina(), atChina({ kind: 'build', type: 'capacitor-press', x: 10, y: 10, rotation: 0 }));
-    const faster = run(built, atChina({ kind: 'set-cadence', id: 1, cadence: 150 }));
-    expect(sameContents(built, faster)).toBe(false);
-    const site = siteOf(faster, 'china');
+    const slower = run(built, atChina({ kind: 'set-clock', id: 1, clock: 50 }));
+    expect(sameContents(built, slower)).toBe(false);
+    const site = siteOf(slower, 'china');
     if (!site) throw new Error('site absent');
     const materials = { 'ceramic-powder': 2, 'copper-foil': 1 };
-    const stocked = { ...faster, sites: [{ ...site, stocks: { 1: materials } }], ledger: { ...faster.ledger, purchased: materials } };
-    const finished = ticks(stocked, 161);
+    const stocked = { ...slower, sites: [{ ...site, stocks: { 1: materials } }], ledger: { ...slower.ledger, purchased: materials } };
+    const finished = ticks(stocked, 481);
     expect(finished.finished).toBeUndefined();
     expect(siteOf(finished, 'china')?.finished).toEqual({ 'capacitor-reel': 1 });
     expect(checkIntegrity(finished)).toBe(true);

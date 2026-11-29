@@ -385,6 +385,66 @@ test('règle la cadence avec des modules, choisit la recette alternative et plan
   await planner.getByRole('button', { name: 'Fermer' }).click();
 });
 
+test('règle une presse sur sa recette alternative, la diagnostique, mesure son débit réel et retrouve ses réglages', async ({ page }) => {
+  await page.goto('/');
+  await startWorkshop(page, 'Atelier Cadence');
+  const speed = page.getByRole('group', { name: 'Vitesse de simulation' });
+  await speed.getByRole('button', { name: 'Pause' }).click();
+  const build = async (name: RegExp, x: number, y: number) => {
+    await page.getByRole('button', { name }).click();
+    await clickTile(page, x, y);
+  };
+  await build(/^Réception/, 30, 36);
+  await build(/^Presse/, 31, 33);
+  await build(/^Réseau/, 28, 33);
+  await build(/^Câble/, 30, 33);
+  await build(/^Convoyeur/, 31, 35);
+  await page.keyboard.press('i');
+  await clickTile(page, 31, 33);
+  const machine = inspector(page);
+  await machine.getByRole('combobox', { name: 'Recette' }).selectOption('alternate');
+  await expect(machine.getByRole('list', { name: 'Recette' })).toContainText('2 × Feuille de cuivre');
+  await machine.getByRole('button', { name: `Ajouter un module · ${euros(3_000)}` }).click();
+  await machine.getByRole('group', { name: 'Préréglages' }).getByRole('button', { name: '150 %' }).click();
+  await expect(machine.getByRole('slider', { name: 'Cadence' })).toHaveValue('150');
+
+  const openPlanner = page.getByRole('button', { name: 'Planificateur', exact: true });
+  const planner = page.getByRole('dialog', { name: 'Planificateur' });
+  await openPlanner.click();
+  await planner.getByLabel('Produit').selectOption('capacitor-reel');
+  await planner.getByLabel('Débit visé (unités/min)').fill('5');
+  await planner.getByRole('checkbox', { name: 'Presse à condensateurs · Céramique allégée' }).check();
+  // The alternative makes 4 reels a minute at 100 %: two machines at 63 %.
+  await expect(planner.getByRole('table', { name: 'Calculateur' })).toContainText('2 (1,25)63');
+  await expect(planner.getByRole('region', { name: 'Diagnostic du site' })).toContainText('En attente de pièces');
+  await planner.getByRole('button', { name: 'Voir Presse à condensateurs' }).click();
+  await expect(machine.getByRole('heading', { name: 'Presse à condensateurs' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Boutique', exact: true }).click();
+  const shop = page.getByRole('dialog', { name: 'Boutique de composants' });
+  for (const item of ['Poudre céramique', 'Feuille de cuivre']) {
+    await shop.getByRole('listitem', { name: item, exact: true }).getByRole('button', { name: 'Ajouter un lot' }).click();
+  }
+  await shop.getByRole('region', { name: 'Panier' }).getByRole('button', { name: /^Commander/ }).click();
+  await shop.getByRole('button', { name: 'Fermer' }).click();
+  await speed.getByRole('button', { name: '×5' }).click();
+  await openPlanner.click();
+  await planner.getByRole('tab', { name: 'Bilan de l’usine' }).click();
+  const reels = planner.getByRole('table', { name: 'Bilan de l’usine' }).getByRole('row', { name: /Bobine de condensateurs/ });
+  await expect(reels.getByRole('cell').nth(1)).toHaveText(/[1-9]/, { timeout: 20_000 });
+  await planner.getByRole('button', { name: 'Fermer' }).click();
+  await speed.getByRole('button', { name: 'Pause' }).click();
+
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page.getByText('Atelier enregistré', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Reprendre Atelier Cadence', exact: true }).click();
+  await expect(canvas(page)).toBeVisible();
+  await clickTile(page, 31, 33);
+  await expect(machine.getByRole('slider', { name: 'Cadence' })).toHaveValue('150');
+  await expect(machine.getByRole('combobox', { name: 'Recette' })).toHaveValue('alternate');
+});
+
 test('passe de la ville à l’usine par le fil de navigation ou le terrain', async ({ page }) => {
   await page.goto('/');
   await startWorkshop(page, 'Navigation');
@@ -444,69 +504,6 @@ test('achète un terrain de carrière au départ, le retrouve en vue Ville et ne
   await clickTile(page, 32, 32);
   await expect(inspector(page).getByRole('status')).toHaveText('Posez l’extracteur exactement sur un gisement.');
   await expect(equipment(page)).toHaveText('0');
-});
-
-test('planifie une recette alternative, mesure son débit et restaure les réglages de la machine', async ({ page }) => {
-  await page.goto('/');
-  await startWorkshop(page, 'Atelier Cadence');
-  const speed = page.getByRole('group', { name: 'Vitesse de simulation' });
-  await speed.getByRole('button', { name: 'Pause' }).click();
-  const build = async (name: RegExp, x: number, y: number) => {
-    await page.getByRole('button', { name }).click();
-    await clickTile(page, x, y);
-  };
-  await build(/^Réception/, 30, 36);
-  await build(/^Presse/, 31, 33);
-  await build(/^Réseau/, 28, 33);
-  await build(/^Câble/, 30, 33);
-  await build(/^Convoyeur/, 31, 35);
-  await page.keyboard.press('i');
-  await clickTile(page, 31, 33);
-  const machine = inspector(page);
-  await machine.getByLabel('Variante de recette').selectOption('alternate');
-  await machine.getByLabel('Cadence de production').selectOption('150');
-  await expect(machine.getByRole('list', { name: 'Recette' })).toContainText('2 × Feuille de cuivre');
-
-  const openPlanner = page.getByRole('button', { name: 'Planificateur', exact: true });
-  const planner = page.getByRole('dialog', { name: 'Planificateur' });
-  await openPlanner.click();
-  const product = planner.getByLabel('Produit et recette');
-  await product.selectOption({ label: 'Bobine de condensateurs · Alternative · Presse à condensateurs' });
-  const goal = planner.getByLabel('Cible (unités/min)');
-  await goal.fill('5');
-  const estimate = planner.getByText('Machines Mk1 nécessaires', { exact: true }).locator('..').locator('dd');
-  await expect(estimate).toHaveText('2');
-  await planner.getByLabel('Cadence de production').selectOption('150');
-  await expect(estimate).toHaveText('1');
-  await expect(planner.getByRole('region', { name: 'Entrées pour tenir la cible' }).getByRole('listitem')
-    .filter({ hasText: 'Feuille de cuivre' })).toContainText('10 / min');
-  await expect(planner.getByRole('region', { name: 'Diagnostic du site' })).toContainText('En attente de pièces');
-  await planner.getByRole('button', { name: 'Voir Presse à condensateurs' }).click();
-  await expect(machine.getByRole('heading', { name: 'Presse à condensateurs' })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Boutique', exact: true }).click();
-  const shop = page.getByRole('dialog', { name: 'Boutique de composants' });
-  for (const item of ['Poudre céramique', 'Feuille de cuivre']) {
-    await shop.getByRole('listitem', { name: item, exact: true }).getByRole('button', { name: 'Ajouter un lot' }).click();
-  }
-  await shop.getByRole('region', { name: 'Panier' }).getByRole('button', { name: /^Commander/ }).click();
-  await shop.getByRole('button', { name: 'Fermer' }).click();
-  await speed.getByRole('button', { name: '×5' }).click();
-  await openPlanner.click();
-  await expect(goal).toHaveValue('5');
-  const actual = planner.getByText('Débit observé sur ce site', { exact: true }).locator('..').locator('dd');
-  await expect(actual).toHaveText(/[1-9].*\/ min/, { timeout: 20_000 });
-  await planner.getByRole('button', { name: 'Fermer' }).click();
-  await speed.getByRole('button', { name: 'Pause' }).click();
-
-  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await expect(page.getByText('Atelier enregistré', { exact: true })).toBeVisible();
-  await page.reload();
-  await page.getByRole('button', { name: 'Reprendre Atelier Cadence', exact: true }).click();
-  await expect(canvas(page)).toBeVisible();
-  await clickTile(page, 31, 33);
-  await expect(machine.getByLabel('Cadence de production')).toHaveValue('150');
-  await expect(machine.getByLabel('Variante de recette')).toHaveValue('alternate');
 });
 
 test('restaure après rechargement et conserve les sauvegardes d’ateliers distincts', async ({ page }) => {

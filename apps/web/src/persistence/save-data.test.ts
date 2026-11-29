@@ -63,6 +63,7 @@ let transit = ([
 for (let tick = 0; tick < 45; tick++) transit = step(transit);
 const inTransit: SaveRecord = { ...record, world: transit };
 
+/** An assembler in the middle of a batch; `legacy` drops the batch duration that saves before v27 lack. */
 function runningAssembler(model: ProductModel, legacy = false): World {
   let world = ([
     { kind: 'build', type: 'receiving', x: 10, y: 19, rotation: 0 },
@@ -84,28 +85,6 @@ function runningAssembler(model: ProductModel, legacy = false): World {
 }
 
 describe('schéma de sauvegarde', () => {
-  it('reprend un lot v26 avec la recette et la cadence par défaut', () => {
-    const world = runningAssembler('office', true);
-    expect(decodeSave({ ...record, version: 26, world })).toEqual({ ...record, world });
-  });
-
-  it('reprend un lot ralenti déjà en cours avec sa durée d’origine et la variante choisie', () => {
-    const built = ([
-      { kind: 'build', type: 'capacitor-press', x: 10, y: 10, rotation: 0 },
-      { kind: 'set-cadence', id: 1, cadence: 50 },
-      { kind: 'set-alternate-recipe', id: 1, alternate: true },
-    ] satisfies Command[]).reduce(run, createWorld());
-    const materials = { 'ceramic-powder': 2, 'copper-foil': 4 };
-    let world = step({ ...built, stocks: { 1: materials }, ledger: { ...built.ledger, purchased: materials } });
-    for (let tick = 0; tick < 600; tick++) world = step(world);
-    world = run(world, { kind: 'set-cadence', id: 1, cadence: 150 });
-    const saved = { ...record, world };
-    const restored = decodeSave(JSON.parse(JSON.stringify(saved)));
-    expect(restored).toEqual(saved);
-    expect(restored?.world.production[1]?.batch).toMatchObject({ remaining: 600, duration: 600 });
-    expect(restored?.world.finished).toEqual({ 'capacitor-reel': 1 });
-  });
-
   it('restaure le capital, l’orientation et le prix réellement payé', () => {
     expect(decodeSave(JSON.parse(JSON.stringify(record)))).toEqual(record);
     const historicalPrice = {
@@ -180,6 +159,24 @@ describe('schéma de sauvegarde', () => {
     const machines = world.machines.map(machine => machine.id === 3 ? { ...machine, model: 'office' } : machine);
     expect(decodeSave({ ...saved, world: { ...world, machines } })).toBeNull();
     expect(decodeSave({ ...saved, version: 4 })).toBeNull();
+  });
+
+  it('reprend un lot ralenti déjà en cours avec sa durée d’origine et la recette choisie', () => {
+    const built = ([
+      { kind: 'build', type: 'capacitor-press', x: 10, y: 10, rotation: 0 },
+      { kind: 'set-clock', id: 1, clock: 50 },
+      { kind: 'set-recipe', id: 1, alternate: true },
+    ] satisfies Command[]).reduce(run, createWorld());
+    const materials = { 'ceramic-powder': 2, 'copper-foil': 4 };
+    let world = step({ ...built, stocks: { 1: materials }, ledger: { ...built.ledger, purchased: materials } });
+    for (let tick = 0; tick < 600; tick++) world = step(world);
+    world = run(world, { kind: 'set-clock', id: 1, clock: 75 });
+    const saved = { ...record, world };
+    const restored = decodeSave(JSON.parse(JSON.stringify(saved)));
+    expect(restored).toEqual(saved);
+    // At 50 %, the second batch lasts twice the recipe time: it is kept when the clock changes.
+    expect(restored?.world.production[1]?.batch).toMatchObject({ remaining: 600, duration: 600 });
+    expect(restored?.world.finished).toEqual({ 'capacitor-reel': 1 });
   });
 
   it('migre le modèle gaming et le lot en cours d’une sauvegarde v5', () => {
@@ -562,7 +559,7 @@ describe('époques dans la sauvegarde', () => {
     delete plain.world.energy;
     withoutAlternates(plain.world);
     expect(decodeSave(plain)).toEqual(record);
-    expect(SAVE_VERSION).toBe(27);
+    expect(SAVE_VERSION).toBe(28);
   });
 });
 
@@ -768,5 +765,22 @@ describe('cadence et recettes alternatives dans la sauvegarde', () => {
     const v26 = { ...JSON.parse(JSON.stringify(record)), version: 26 };
     withoutAlternates(v26.world);
     expect(decodeSave(v26)).toEqual(record);
+  });
+
+  it('convertit les cadences et variantes de la v0.27.0 en cadence libre et recette alternative', () => {
+    let world = run(createWorld('sandbox'), { kind: 'build', type: 'capacitor-press', x: 10, y: 10, rotation: 0 });
+    world = run(world, { kind: 'build', type: 'pcb-etcher', x: 14, y: 10, rotation: 0 });
+    const v27 = JSON.parse(JSON.stringify({ ...record, version: 27, world }));
+    withoutAlternates(v27.world);
+    v27.world.machines[0].cadence = 150;
+    v27.world.machines[0].alternateRecipe = true;
+    v27.world.machines[1].cadence = 50;
+    const decoded = decodeSave(v27);
+    expect(decoded?.world.machines[0]).toMatchObject({ clock: 150, modules: 1, alternate: true });
+    expect(decoded?.world.machines[0]).not.toHaveProperty('cadence');
+    expect(decoded?.world.machines[1]).toMatchObject({ clock: 50 });
+    expect(decoded?.world.machines[1]).not.toHaveProperty('modules');
+    expect(decoded?.world.research).toMatchObject({ alternates: [], offer: [] });
+    expect(decoded?.version).toBe(SAVE_VERSION);
   });
 });

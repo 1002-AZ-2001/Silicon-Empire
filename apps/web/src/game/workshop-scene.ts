@@ -207,6 +207,7 @@ export class WorkshopScene extends Phaser.Scene {
         this.drawEquipment(this.world());
         this.resetView();
       }
+      // A panel asked to show a machine: centre the map on it.
       if (state.focus && state.focus !== previous.focus) {
         this.center = { x: state.focus.x * TILE, y: state.focus.y * TILE };
         this.syncCamera();

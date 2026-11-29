@@ -10,9 +10,6 @@ export const STANDARD_MODELS = ['office', 'gaming', 'professional'] as const;
 export type StandardModel = (typeof STANDARD_MODELS)[number];
 export const PRODUCT_MODELS = [...STANDARD_MODELS, 'custom'] as const;
 export type ProductModel = (typeof PRODUCT_MODELS)[number];
-export const PRODUCTION_CADENCES = [50, 75, 100, 125, 150] as const;
-export type ProductionCadence = (typeof PRODUCTION_CADENCES)[number];
-export const DEFAULT_CADENCE = 100;
 
 export interface Recipe {
   /** Units consumed at once when a batch starts. */
@@ -111,12 +108,6 @@ export const COMPONENT_RECIPES = {
   'ferrite-furnace': { inputs: { 'iron-ore': 2 }, output: 'ferrite-core', ticks: 160 },
 } as const satisfies Partial<Record<MachineType, Recipe>>;
 
-/** Alternatives trade off time and materials; they keep the same output and ports. */
-export const ALTERNATE_RECIPES: Readonly<Partial<Record<MachineType, Recipe>>> = {
-  'capacitor-press': { inputs: { 'ceramic-powder': 1, 'copper-foil': 2 }, output: 'capacitor-reel', ticks: 300 },
-  'pcb-etcher': { inputs: { 'fiberglass-sheet': 2, 'copper-foil': 1 }, output: 'bare-pcb', ticks: 240 },
-};
-
 /** Ores and how fast an extractor digs them: one unit every `ticks` on a normal deposit, scaled by purity in percent. */
 export const ORES = ['copper-ore', 'quartz-sand', 'iron-ore'] as const;
 export type OreType = (typeof ORES)[number];
@@ -138,10 +129,10 @@ export const COMPONENT_MACHINES = Object.keys(COMPONENT_RECIPES) as ComponentMac
  * laboratory. Each trades one input, the speed or the quantities against the standard recipe.
  */
 export const ALTERNATE_RECIPES = {
-  // Film capacitors: copper only, no ceramic, but slower.
-  'capacitor-press': { inputs: { 'copper-foil': 3 }, output: 'capacitor-reel', ticks: 300 },
-  // Thin etching: half the copper, twice the time.
-  'pcb-etcher': { inputs: { 'fiberglass-sheet': 1, 'copper-foil': 1 }, output: 'bare-pcb', ticks: 480 },
+  // Lean ceramic: one ceramic powder less, one copper foil more, slower (open from the start since v0.27.0).
+  'capacitor-press': { inputs: { 'ceramic-powder': 1, 'copper-foil': 2 }, output: 'capacitor-reel', ticks: 300 },
+  // Thick laminate: one copper foil less, one fiberglass sheet more, faster (open from the start since v0.27.0).
+  'pcb-etcher': { inputs: { 'fiberglass-sheet': 2, 'copper-foil': 1 }, output: 'bare-pcb', ticks: 240 },
   // Iron-core winding: raw iron ore instead of ferrite cores.
   'coil-winder': { inputs: { 'copper-foil': 3, 'iron-ore': 2 }, output: 'transformer', ticks: 480 },
   // Dense layout: more capacitors replace the transformer.
@@ -159,7 +150,10 @@ export const ALTERNATE_RECIPES = {
   'ferrite-furnace': { inputs: { 'iron-ore': 3 }, output: 'ferrite-core', ticks: 80 },
 } as const satisfies Record<ComponentMachine, Recipe>;
 
-/** Refiners: their alternatives are the only ones outside a career. */
+/** Alternatives every company has from the start; prototypes unlock the others. */
+export const FREE_ALTERNATES = ['capacitor-press', 'pcb-etcher'] as const satisfies readonly ComponentMachine[];
+
+/** Refiners: their alternatives are the only ones to unlock outside a career. */
 export const REFINERS = ['copper-mill', 'kiln', 'ferrite-furnace'] as const satisfies readonly ComponentMachine[];
 
 /**
@@ -178,6 +172,9 @@ export const CLOCK = {
 export function isClockable(type: MachineType): boolean {
   return type === 'extractor' || type in RECIPES || isComponentMachine(type);
 }
+
+/** Quick settings offered beside the slider; above 100 % they need cadence modules. */
+export const CLOCK_PRESETS = [50, 75, 100, 125, 150] as const;
 
 export function maxClock(modules: number): number {
   return CLOCK.base + CLOCK.modulePoints * modules;
